@@ -12,7 +12,7 @@
   <nav class="account" id="account"></nav>
   <header class="hero">
     <h1><span class="logo">🎲</span> Game Night</h1>
-    <p>Quick party games for groups. Everyone plays on their own phone, tablet or computer.</p>
+    <p>Party games for a room full of phones, and puzzles for when it's just you.</p>
   </header>
 
   <section class="card join-card">
@@ -24,17 +24,28 @@
     <p class="muted small">Invite links take you straight to the game.</p>
   </section>
 
-  <section>
-    <h2 class="section-title">Start a game</h2>
+  <section class="home-section">
+    <div class="section-head">
+      <h2 class="section-title">👥 Play together</h2>
+      <p class="muted">Local multiplayer: everyone in the room plays on their own phone. Start a room, share the link.</p>
+    </div>
     <div id="games" class="game-grid"></div>
   </section>
 
-  <section id="links-section" hidden>
+  <section class="home-section" id="solo-section" hidden>
+    <div class="section-head">
+      <h2 class="section-title">🧍 Play solo</h2>
+      <p class="muted">Single-player games. No sign-in needed; your best scores stay on this device.</p>
+    </div>
+    <div id="solo" class="game-grid"></div>
+  </section>
+
+  <section class="home-section" id="links-section" hidden>
     <h2 class="section-title">More games on this server</h2>
     <div id="links" class="game-grid"></div>
   </section>
 
-  <footer class="home-foot">Starting a game needs a sign-in. Then share the invite link — guests don't need an account.</footer>
+  <footer class="home-foot">Starting a multiplayer room needs a sign-in. Guests join from the invite link without an account.</footer>
   <script type="module" src="/index.js"></script>
 </body>
 </html>

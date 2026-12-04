@@ -104,7 +104,7 @@ class Punchline {
   }
 
   progress(done) {
-    return this.room.players.map((p) => ({ name: p.name, color: p.color, done: done(p), connected: this.room.connected(p) }));
+    return this.room.players.map((p) => ({ name: p.name, color: this.room.colorOf(p), done: done(p), connected: this.room.connected(p) }));
   }
 
   stage() {

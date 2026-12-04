@@ -1,0 +1,550 @@
+// Night Transit: page wiring (input, HUD, overlays, main loop). The rules live in sim.js.
+import { Game, STATION_R, LINE_COLORS, LINE_NAMES, UPGRADES, WEEK, BASE_CAP, CARRIAGE_CAP } from './sim.js';
+import { render } from './render.js';
+import { dist, distToPolyline } from './geom.js';
+
+const BEST_KEY = 'gn.solo.transit.best';
+const STEP = 1 / 60;
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const TEST = new URLSearchParams(location.search).has('test');
+const ICONS = { line: 'i-line', train: 'i-train', carriage: 'i-car', tunnel: 'i-tunnel', express: 'i-fast', interchange: 'i-xchg' };
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d', { alpha: false });
+const el = {
+  score: $('score'), best: $('best'), day: $('dayLbl'), week: $('weekLbl'), dial: $('dial'),
+  pause: $('btnPause'), paused: $('pausedTag'), toast: $('toast'), chips: $('lineChips'), res: $('resources'),
+  pop: $('linePop'), popName: $('popName'), popInfo: $('popInfo'), popSwatch: $('popSwatch'),
+  popTrain: $('popTrain'), popCar: $('popCar'), popRemove: $('popRemove'),
+  howto: $('howto'), howBest: $('howBest'), upgrade: $('upgrade'), upWeek: $('upWeek'), upOpts: $('upOpts'),
+  over: $('over'), overTitle: $('overTitle'), overText: $('overText'), overScore: $('overScore'), overBest: $('overBest'), overNew: $('overNew'),
+};
+
+let game = null;
+let mode = 'howto';            // howto | play | upgrade | over
+let speed = 0, lastSpeed = 1, acc = 0, dirty = true, lastTs = 0;
+let best = loadBest();
+let insets = { l: 0, r: 0 };
+let cam = null;
+let activePointer = null;
+let popLine = -1;
+let paletteKey = '';
+const view = { dpr: 1, cw: 1, ch: 1, scale: 1, ox: 0, oy: 0 };
+const ui = { drag: null, highlight: -1, hoverStation: null, armInterchange: false };
+const hud = {};
+
+function loadBest() {
+  try { return Math.max(0, parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0); } catch { return 0; }
+}
+function saveBest() {
+  // another tab may have stored a higher best meanwhile, so never write a lower number
+  best = Math.max(best, loadBest(), game ? game.score : 0);
+  try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* storage may be blocked */ }
+}
+
+// ---------- sizing & camera ----------
+function readInsets() {
+  const cs = getComputedStyle($('safeProbe'));
+  insets = { l: parseFloat(cs.paddingLeft) || 0, r: parseFloat(cs.paddingRight) || 0 };
+}
+
+function resize() {
+  const r = stage.getBoundingClientRect();
+  view.cw = Math.max(1, r.width); view.ch = Math.max(1, r.height);
+  let dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const maxPx = 9e6; // keep 4K screens from allocating huge canvases
+  if (view.cw * view.ch * dpr * dpr > maxPx) dpr = Math.sqrt(maxPx / (view.cw * view.ch));
+  view.dpr = dpr;
+  cv.width = Math.max(1, Math.round(view.cw * dpr));
+  cv.height = Math.max(1, Math.round(view.ch * dpr));
+  readInsets();
+  if (game) updateCamera(0, true);
+  dirty = true;
+}
+
+function worldSize() {
+  const w = Math.max(view.cw, 260), h = Math.max(view.ch, 260);
+  const aspect = Math.min(2.6, Math.max(0.42, w / h));
+  const area = Math.min(1.1e6, Math.max(6e5, w * h * 2.2));
+  const W = Math.sqrt(area * aspect);
+  return [W, area / W];
+}
+
+// Ease the camera toward the part of the city that is open; returns true while it moves.
+function updateCamera(dt, snap = false) {
+  const r = game.region(), m = 46;
+  const t = { x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m };
+  let moving = false;
+  if (!cam || snap) cam = { ...t };
+  else {
+    const k = 1 - Math.exp(-dt * 2.5);
+    for (const key of ['x', 'y', 'w', 'h']) {
+      const d = t[key] - cam[key];
+      if (Math.abs(d) > 0.05) { cam[key] += d * k; moving = true; } else cam[key] = t[key];
+    }
+  }
+  const L = insets.l + 6, R = insets.r + 6, T = 6, B = 6;
+  const aw = Math.max(40, view.cw - L - R), ah = Math.max(40, view.ch - T - B);
+  view.scale = Math.min(aw / cam.w, ah / cam.h);
+  view.ox = L + aw / 2 - (cam.x + cam.w / 2) * view.scale;
+  view.oy = T + ah / 2 - (cam.y + cam.h / 2) * view.scale;
+  return moving;
+}
+
+// ---------- game lifecycle ----------
+function newGame() {
+  const [W, H] = worldSize();
+  game = new Game(W, H);
+  cam = null; acc = 0; ui.drag = null; ui.highlight = -1; ui.armInterchange = false; popLine = -1;
+  el.pop.hidden = true;
+  updateCamera(0, true);
+  refreshPalette(true);
+  dirty = true;
+}
+
+function start() {
+  mode = 'play';
+  el.howto.hidden = true; el.over.hidden = true; el.upgrade.hidden = true;
+  setSpeed(1);
+}
+
+function setSpeed(s) {
+  speed = s;
+  if (s > 0) lastSpeed = s;
+  el.pause.setAttribute('aria-pressed', String(s === 0));
+  el.pause.setAttribute('aria-label', s === 0 ? 'Resume' : 'Pause');
+  el.pause.firstElementChild.className = s === 0 ? 'i-play' : 'i-pause';
+  for (const b of document.querySelectorAll('[data-speed]')) b.setAttribute('aria-pressed', String(+b.dataset.speed === s));
+  el.paused.hidden = !(mode === 'play' && s === 0);
+}
+
+function openUpgrade() {
+  mode = 'upgrade';
+  cancelInteractions();
+  el.upWeek.textContent = `Week ${game.week} done`;
+  el.upOpts.replaceChildren();
+  for (const id of game.offers) {
+    const u = UPGRADES[id];
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'nt-opt'; b.dataset.upgrade = id;
+    const ico = document.createElement('span'); ico.className = 'nt-ico';
+    const i = document.createElement('span'); i.className = ICONS[id]; ico.append(i);
+    const name = document.createElement('b'); name.textContent = u.name;
+    const desc = document.createElement('span'); desc.className = 'd'; desc.textContent = u.desc;
+    b.append(ico, name, desc);
+    b.addEventListener('click', () => chooseUpgrade(id));
+    el.upOpts.append(b);
+  }
+  el.upgrade.hidden = false;
+  el.paused.hidden = true;
+}
+
+function chooseUpgrade(id) {
+  if (mode !== 'upgrade') return;
+  game.applyUpgrade(id);
+  el.upgrade.hidden = true;
+  mode = 'play';
+  setSpeed(speed || lastSpeed);
+  const tips = {
+    line: 'New line ready: drag from a station.',
+    train: 'Tap a line colour below to add it.',
+    carriage: 'Tap a line colour below to attach it.',
+    interchange: 'Tap the ring button below, then a station.',
+    tunnel: 'Two more tunnels.',
+    express: 'Trains are faster now.',
+  };
+  toast(tips[id]);
+  refreshPalette(true);
+}
+
+function gameOver() {
+  if (mode === 'over') return;
+  mode = 'over';
+  cancelInteractions();
+  const prev = best;
+  saveBest();
+  const s = game.byId.get(game.lost);
+  el.overTitle.textContent = 'The night is over';
+  el.overText.textContent = `A ${s ? s.shape : ''} station overflowed in week ${game.week + 1}. Your network carried ${game.score} rider${game.score === 1 ? '' : 's'}.`;
+  el.overScore.textContent = game.score;
+  el.overBest.textContent = best;
+  el.overNew.hidden = !(game.score > prev && game.score > 0);
+  el.over.hidden = false;
+  el.paused.hidden = true;
+  dirty = true;
+}
+
+function hideToast() { clearTimeout(toastTimer); el.toast.hidden = true; }
+
+function cancelInteractions() {
+  hideToast();
+  finishDrag(true);
+  closePop();
+  ui.armInterchange = false;
+}
+
+// ---------- HUD ----------
+function setText(node, key, v) { if (hud[key] !== v) { hud[key] = v; node.textContent = v; } }
+function updateHud() {
+  const shownBest = Math.max(best, game.score);
+  setText(el.score, 'score', String(game.score));
+  setText(el.best, 'best', String(shownBest));
+  setText(el.day, 'day', DAYS[game.day]);
+  setText(el.week, 'week', `Week ${game.week + 1}`);
+  const p = Math.round(((game.t % WEEK) / WEEK) * 200) / 2;
+  if (hud.p !== p) { hud.p = p; el.dial.style.setProperty('--p', p + '%'); }
+}
+
+let toastTimer = 0, lastToast = { msg: '', at: 0 };
+function toast(msg, ms = 2400) {
+  const now = performance.now();
+  if (msg === lastToast.msg && now - lastToast.at < 1200) return;
+  lastToast = { msg, at: now };
+  el.toast.textContent = msg;
+  el.toast.hidden = true; void el.toast.offsetWidth; el.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.toast.hidden = true; }, ms);
+}
+
+// ---------- palette (line colours + spare resources) ----------
+function badge(icon, n, title, button = false) {
+  const b = document.createElement(button ? 'button' : 'span');
+  b.className = 'nt-badge' + (n > 0 ? ' has' : '');
+  if (button) b.type = 'button';
+  b.title = title; b.setAttribute('aria-label', `${title}: ${n}`);
+  const i = document.createElement('span'); i.className = icon;
+  const c = document.createElement('b'); c.textContent = n;
+  b.append(i, c);
+  return b;
+}
+
+function refreshPalette(force = false) {
+  const key = [game.lines.map((l) => l.id).join(), game.linesTotal, game.tunnelsTotal - game.tunnelsUsed(), ui.armInterchange,
+    popLine, game.pool.train, game.pool.carriage, game.pool.interchange].join('|');
+  if (!force && key === paletteKey) return;
+  paletteKey = key;
+  const used = new Set(game.lines.map((l) => l.id));
+  const chips = [];
+  for (let i = 0; i < game.linesTotal; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'nt-lchip' + (used.has(i) ? ' used' : '') + (popLine === i ? ' sel' : '');
+    b.style.setProperty('--c', LINE_COLORS[i]);
+    b.dataset.line = i;
+    b.setAttribute('aria-label', `${LINE_NAMES[i]} line${used.has(i) ? '' : ' (not drawn yet)'}`);
+    b.title = b.getAttribute('aria-label');
+    b.addEventListener('click', () => {
+      if (mode !== 'play') return;
+      if (!game.lineById(i)) { closePop(); toast(`Drag from a station to draw the ${LINE_NAMES[i]} line.`); return; }
+      if (popLine === i) closePop(); else openPop(i);
+    });
+    chips.push(b);
+  }
+  el.chips.replaceChildren(...chips);
+
+  const res = [badge('i-tunnel', game.tunnelsTotal - game.tunnelsUsed(), 'Tunnels left')];
+  if (game.pool.train) res.push(badge('i-train', game.pool.train, 'Spare trains'));
+  if (game.pool.carriage) res.push(badge('i-car', game.pool.carriage, 'Spare carriages'));
+  if (game.pool.interchange || ui.armInterchange) {
+    const b = badge('i-xchg', game.pool.interchange, 'Interchanges', true);
+    if (ui.armInterchange) b.classList.add('armed');
+    b.addEventListener('click', () => {
+      if (mode !== 'play') return;
+      closePop();
+      ui.armInterchange = !ui.armInterchange;
+      if (ui.armInterchange) toast('Tap a station to turn it into an interchange.');
+      refreshPalette(true); dirty = true;
+    });
+    res.push(b);
+  }
+  el.res.replaceChildren(...res);
+  if (popLine >= 0) fillPop();
+}
+
+function openPop(id) {
+  popLine = id; ui.highlight = id;
+  hideToast();
+  el.pop.hidden = false;
+  refreshPalette(true);
+  const chip = el.chips.querySelector(`[data-line="${id}"]`);
+  const sr = stage.getBoundingClientRect(), cr = chip.getBoundingClientRect();
+  const w = el.pop.offsetWidth;
+  const left = Math.max(8, Math.min(sr.width - w - 8, cr.left + cr.width / 2 - sr.left - w / 2));
+  el.pop.style.left = left + 'px';
+  dirty = true;
+}
+function fillPop() {
+  const L = game.lineById(popLine);
+  if (!L) { closePop(); return; }
+  const seats = L.trains.reduce((n, t) => n + BASE_CAP + CARRIAGE_CAP * t.carriages, 0);
+  el.popSwatch.style.setProperty('--c', L.color);
+  el.popName.textContent = `${L.name} line`;
+  el.popInfo.textContent = `${L.stations.length} stations · ${L.trains.length} train${L.trains.length > 1 ? 's' : ''} · ${seats} seats`
+    + (L.loop ? ' · loop' : '') + (L.tunnels ? ` · ${L.tunnels} tunnel${L.tunnels > 1 ? 's' : ''}` : '');
+  el.popTrain.textContent = `+ Train (${game.pool.train})`;
+  el.popTrain.disabled = !game.pool.train;
+  el.popCar.textContent = `+ Carriage (${game.pool.carriage})`;
+  el.popCar.disabled = !game.pool.carriage;
+}
+function closePop() {
+  if (popLine < 0 && el.pop.hidden) return;
+  popLine = -1; ui.highlight = -1; el.pop.hidden = true; dirty = true;
+  if (game) refreshPalette(true);
+}
+el.popTrain.addEventListener('click', () => { const L = game.lineById(popLine); if (L && game.addTrain(L)) refreshPalette(true); });
+el.popCar.addEventListener('click', () => { const L = game.lineById(popLine); if (L && game.addCarriage(L)) refreshPalette(true); });
+el.popRemove.addEventListener('click', () => {
+  const L = game.lineById(popLine);
+  if (!L) return;
+  game.removeLine(L);
+  toast(`${L.name} line removed.`);
+  closePop();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (popLine >= 0 && !el.pop.contains(e.target) && !e.target.closest('.nt-lchip')) closePop();
+});
+
+// ---------- drawing lines ----------
+function toWorld(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: (e.clientX - r.left - view.ox) / view.scale, y: (e.clientY - r.top - view.oy) / view.scale };
+}
+const pxw = (p) => p / view.scale; // screen px -> world units
+
+function stationAt(w, radius) {
+  let best = null, bd = radius;
+  for (const s of game.stations) { const d = Math.hypot(s.x - w.x, s.y - w.y); if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+function handleAt(w) {
+  let best = null, bd = Math.max(18, pxw(22));
+  for (const L of game.lines) for (const h of L.handles) {
+    const d = Math.hypot(h.x - w.x, h.y - w.y);
+    if (d < bd) { bd = d; best = { L, end: h.end }; }
+  }
+  return best;
+}
+function segmentAt(w) {
+  let best = null, bd = Math.max(10, pxw(14));
+  for (const L of game.lines) {
+    const k = L.stations.length, n = k - 1 + (L.loop ? 1 : 0);
+    for (let j = 0; j < n; j++) {
+      const a = game.byId.get(L.stations[j]), b = game.byId.get(L.stations[(j + 1) % k]);
+      if (dist(a, w) < STATION_R * 1.6 || dist(b, w) < STATION_R * 1.6) continue;
+      const d = distToPolyline(game.segmentLegs(a.id, b.id), w.x, w.y);
+      if (d < bd) { bd = d; best = { L, j }; }
+    }
+  }
+  return best;
+}
+function startExtend(L, end) {
+  const list = L.stations.slice();
+  if (end === 'head') list.reverse();
+  return { mode: 'extend', lineId: L.id, end, list, loop: false, color: L.color };
+}
+function insertList(L, seg, sid) { const list = L.stations.slice(); list.splice(seg + 1, 0, sid); return list; }
+function noTunnel() { toast('No tunnels left. Pick more in a weekly upgrade.'); }
+
+cv.addEventListener('pointerdown', (e) => {
+  if (mode !== 'play' || activePointer !== null || (e.button && e.button !== 0)) return;
+  closePop();
+  const w = toWorld(e);
+  if (ui.armInterchange) {
+    const s = stationAt(w, Math.max(STATION_R * 2, pxw(26)));
+    if (s) {
+      if (game.makeInterchange(s)) toast('Interchange built.');
+      ui.armInterchange = false;
+    }
+    refreshPalette(true); dirty = true;
+    return;
+  }
+  const core = stationAt(w, STATION_R * 1.25);
+  const h = core ? null : handleAt(w);
+  const s = core || (h ? null : stationAt(w, Math.max(STATION_R * 1.9, pxw(24))));
+  let drag = null;
+  if (h) drag = startExtend(h.L, h.end);
+  else if (s) {
+    const slot = game.freeSlot();
+    if (slot >= 0) drag = { mode: 'new', lineId: null, list: [s.id], loop: false, color: LINE_COLORS[slot] };
+    else {
+      const L = game.lines.find((l) => !l.loop && (l.stations[0] === s.id || l.stations[l.stations.length - 1] === s.id));
+      if (L) drag = startExtend(L, L.stations[0] === s.id ? 'head' : 'tail');
+      else toast('All lines are in use. Drag a line’s end tab to extend it, or remove a line.');
+    }
+  } else {
+    const seg = segmentAt(w);
+    if (seg) drag = { mode: 'insert', lineId: seg.L.id, seg: seg.j, list: seg.L.stations.slice(), hover: null, color: seg.L.color };
+  }
+  if (!drag) return;
+  drag.cur = w;
+  ui.drag = drag;
+  activePointer = e.pointerId;
+  try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
+  cv.classList.add('grab');
+  e.preventDefault();
+  dirty = true;
+});
+
+cv.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== activePointer) {
+    if (e.pointerType === 'mouse' && activePointer === null && mode === 'play') {
+      const s = stationAt(toWorld(e), STATION_R * 1.9);
+      const id = s ? s.id : null;
+      if (id !== ui.hoverStation) { ui.hoverStation = id; dirty = true; }
+    }
+    return;
+  }
+  const d = ui.drag;
+  if (!d) return;
+  const w = toWorld(e), from = d.cur;
+  // walk the movement in short steps so a fast swipe still passes through every station
+  const steps = Math.max(1, Math.ceil(dist(from, w) / (STATION_R * 0.8)));
+  for (let i = 1; i <= steps && ui.drag === d; i++) {
+    const p = { x: from.x + (w.x - from.x) * i / steps, y: from.y + (w.y - from.y) * i / steps };
+    d.cur = p;
+    visit(d, p);
+  }
+  if (ui.drag === d) d.cur = w;
+  dirty = true;
+});
+
+function visit(d, p) {
+  const s = stationAt(p, Math.max(STATION_R * 1.5, pxw(18)));
+  if (d.mode === 'insert') {
+    const L = game.lineById(d.lineId);
+    if (!s || L.idx.has(s.id)) { d.hover = null; return; }
+    if (d.hover === s.id) return;
+    if (game.fitsTunnels(insertList(L, d.seg, s.id), L.loop, L.id)) d.hover = s.id;
+    else { d.hover = null; noTunnel(); }
+    return;
+  }
+  if (!s) return;
+  const list = d.list, last = list[list.length - 1];
+  const except = d.mode === 'extend' ? d.lineId : -1;
+  if (s.id === last) return;
+  if (list.length >= 2 && s.id === list[list.length - 2]) { list.pop(); return; }
+  if (s.id === list[0] && list.length >= 3) {
+    if (game.fitsTunnels(list, true, except)) { d.loop = true; finishDrag(); } else noTunnel();
+    return;
+  }
+  if (list.includes(s.id)) return;
+  const next = list.concat(s.id);
+  if (game.fitsTunnels(next, false, except)) list.push(s.id); else noTunnel();
+}
+
+function finishDrag(cancel = false) {
+  const d = ui.drag;
+  ui.drag = null;
+  if (activePointer !== null) { try { cv.releasePointerCapture(activePointer); } catch { /* already released */ } }
+  activePointer = null;
+  cv.classList.remove('grab');
+  dirty = true;
+  if (!d || cancel || !game) return;
+  if (d.mode === 'new') {
+    if (d.list.length >= 2) game.createLine(d.list, d.loop);
+  } else if (d.mode === 'extend') {
+    const L = game.lineById(d.lineId);
+    if (!L) return;
+    const list = d.end === 'head' ? d.list.slice().reverse() : d.list;
+    if (list.length < 2) { game.removeLine(L); toast(`${L.name} line removed.`); }
+    else if (d.loop !== L.loop || list.join() !== L.stations.join()) game.updateLine(L, list, d.loop);
+  } else if (d.mode === 'insert' && d.hover) {
+    const L = game.lineById(d.lineId);
+    if (L) game.updateLine(L, insertList(L, d.seg, d.hover), L.loop);
+  }
+  refreshPalette(true);
+}
+cv.addEventListener('pointerup', (e) => { if (e.pointerId === activePointer) finishDrag(); });
+cv.addEventListener('pointercancel', (e) => { if (e.pointerId === activePointer) finishDrag(true); });
+cv.addEventListener('lostpointercapture', (e) => { if (e.pointerId === activePointer) finishDrag(); });
+cv.addEventListener('pointerleave', () => { if (ui.hoverStation !== null) { ui.hoverStation = null; dirty = true; } });
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------- buttons, keys, visibility ----------
+$('btnStart').addEventListener('click', start);
+$('btnRestart').addEventListener('click', () => { newGame(); start(); });
+el.pause.addEventListener('click', () => { if (mode === 'play') setSpeed(speed ? 0 : lastSpeed); });
+for (const b of document.querySelectorAll('[data-speed]')) {
+  b.addEventListener('click', () => { if (mode === 'play') setSpeed(+b.dataset.speed); });
+}
+window.addEventListener('keydown', (e) => {
+  if (mode !== 'play' || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'Space') { e.preventDefault(); setSpeed(speed ? 0 : lastSpeed); }
+  else if (e.key === '1') setSpeed(1);
+  else if (e.key === '2') setSpeed(2);
+  else if (e.key === 'Escape') { cancelInteractions(); refreshPalette(true); }
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { lastTs = 0; return; }
+  if (mode === 'play' && speed > 0) setSpeed(0);
+  finishDrag(true);
+  saveBest();
+});
+window.addEventListener('pagehide', saveBest);
+
+// ---------- main loop: fixed-step simulation, draw on demand ----------
+function frame(ts) {
+  const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
+  lastTs = ts;
+  let stepped = false;
+  if (mode === 'play' && speed > 0) {
+    acc += dt * speed;
+    let n = 0;
+    while (acc >= STEP && n < 16) {
+      game.step(STEP); acc -= STEP; n++;
+      if (game.over || game.weekPending) break;
+    }
+    if (n >= 16) acc = 0;
+    stepped = n > 0;
+    if (game.over) gameOver();
+    else if (game.weekPending) openUpgrade();
+  }
+  const moving = updateCamera(dt);
+  if (stepped || moving || dirty || ui.drag || ui.highlight >= 0 || ui.armInterchange || mode === 'over') {
+    render(ctx, game, view, ui, ts / 1000);
+    dirty = false;
+  }
+  updateHud();
+  refreshPalette();
+  requestAnimationFrame(frame);
+}
+
+// ---------- test hook (read-only, plus fast-forward with ?test) ----------
+function toClient(x, y) {
+  const r = cv.getBoundingClientRect();
+  return { x: r.left + view.ox + x * view.scale, y: r.top + view.oy + y * view.scale };
+}
+const hook = {
+  get mode() { return mode; },
+  get speed() { return speed; },
+  state() {
+    return {
+      t: game.t, score: game.score, best, over: game.over, week: game.week, day: game.day,
+      linesTotal: game.linesTotal, tunnelsTotal: game.tunnelsTotal, tunnelsUsed: game.tunnelsUsed(),
+      pool: { ...game.pool }, offers: game.offers && game.offers.slice(),
+      stations: game.stations.map((s) => ({ id: s.id, shape: s.shape, x: s.x, y: s.y, client: toClient(s.x, s.y), waiting: s.waiting.length, crowd: s.crowd })),
+      lines: game.lines.map((L) => ({ id: L.id, stations: L.stations.slice(), loop: L.loop, tunnels: L.tunnels, trains: L.trains.length, handles: L.handles.map((h) => ({ end: h.end, client: toClient(h.x, h.y) })) })),
+      trains: game.trains.map((t) => ({ line: t.line.id, cargo: t.cargo.length, state: t.state, client: toClient(t.x, t.y) })),
+      river: game.river.pts.filter((_, i) => i % 8 === 0).map((p) => toClient(p.x, p.y)),
+    };
+  },
+};
+if (TEST) {
+  hook.advance = (sec) => {
+    if (mode !== 'play') return { t: game.t, score: game.score };
+    for (let n = Math.round(sec / STEP); n > 0 && !game.over && !game.weekPending; n--) game.step(STEP);
+    if (game.over) gameOver(); else if (game.weekPending) openUpgrade();
+    dirty = true;
+    return { t: game.t, score: game.score };
+  };
+}
+window.__transit = Object.freeze(hook);
+
+// ---------- boot ----------
+el.howBest.textContent = best;
+resize();
+newGame();
+setSpeed(0);
+new ResizeObserver(resize).observe(stage);
+window.addEventListener('orientationchange', resize);
+requestAnimationFrame(frame);

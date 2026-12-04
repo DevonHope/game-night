@@ -11,6 +11,22 @@ guests join from it without an account.
 | 🎤 Punchline | 3–10 | Everyone answers a prompt, then votes for the funniest. |
 | 🕵️ Fakeout | 2–10 | Write fake meanings for real obscure words, then find the real one. |
 | 🧠 Same Brain | 3–12 | Score by matching what everyone else answers. |
+| 🤥 Two Truths & a Lie | 3–10 | Write three statements about yourself; everyone votes for the lie. |
+| 🔤 Letter Rush | 2–12 | One letter, five categories, 90 s. Unique answers score double. |
+| 🎲 Liar's Dice | 2–8 | Five hidden dice each, 1s wild; raise the bid or call "liar!". |
+| 🔲 Dots & Boxes | 2–6 | Take turns drawing lines; close a box to claim it and go again. |
+
+Team games colour each player's name with their team colour (`colorFor` in the game module).
+
+**Play solo** (no sign-in, static pages in `public/solo/<id>/`, listed from `games/solo.js`; bests in localStorage):
+
+| Game | What it is |
+|---|---|
+| 🚇 Night Transit | Draw metro lines across a growing city and keep passengers moving (original game in the transit-builder genre). |
+| 💣 Mines | Clear the field from the number clues. |
+| 🔢 Sudoku | Generated puzzles with unique solutions. |
+| 🐍 Snake | Walls or wrap mode; keyboard, swipe or on-screen D-pad. |
+| 🧩 Slide | 3×3–5×5 sliding tile puzzle. |
 
 ## Route
 
@@ -52,6 +68,7 @@ DNS → reverse-proxy (Nginx Proxy Manager) → `http://192.0.2.10:6200` → con
   Hidden information (the Word Heist key) only ever goes into `playerView` for the people allowed to see it.
 - **`public/play.js`**: renders `stage` + `view` for any screen size.
 - **Adding a game:** write the module, add it to `games/index.js`, and add view types to `play.js` if it needs new ones.
+- **Adding a solo game:** put a self-contained page in `public/solo/<id>/index.html` (no inline scripts or styles; the CSP forbids them) and add its card to `games/solo.js`. A card only shows once the page exists.
 - **Linking a game hosted elsewhere:** add `{ "name", "url", "emoji", "description", "players" }` to `config/links.json`. It is read on each request, so no restart is needed.
 
 ## Run / update / test

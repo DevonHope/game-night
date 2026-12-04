@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Snake · Game Night</title>
+  <meta name="theme-color" content="#14112b">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/solo/snake/game.css">
+  <script src="/solo/snake/game.js" defer></script>
+</head>
+<body class="solo">
+  <div class="app">
+    <header class="bar">
+      <a class="back" href="/">← <span>Game Night</span></a>
+      <h1 class="name">Snake</h1>
+      <div class="stats">
+        <div class="stat"><span class="lbl">Score</span><b id="score">0</b></div>
+        <div class="stat"><span class="lbl">Best</span><b id="best">0</b></div>
+      </div>
+      <button class="btn small ghost icon" id="pauseBtn" type="button" aria-label="Pause" title="Pause (Space / P)" disabled><span class="ico" aria-hidden="true"></span></button>
+    </header>
+
+    <main class="play" id="play">
+      <div class="stage" id="stage">
+        <canvas id="board" aria-label="Snake board" role="img"></canvas>
+
+        <div class="overlay" id="overlay">
+          <div class="panel" id="panel">
+            <p class="kicker" id="panelKicker">Solo game</p>
+            <h2 id="panelTitle">Snake</h2>
+            <div class="result" id="result" hidden>
+              <div><span class="lbl">Score</span><b id="resScore">0</b></div>
+              <div><span class="lbl">Best</span><b id="resBest">0</b></div>
+            </div>
+            <p class="new-best" id="newBest" hidden>New best!</p>
+            <div class="modes" id="modes" role="radiogroup" aria-label="Mode">
+              <button type="button" class="mode" data-mode="walls" role="radio">Walls</button>
+              <button type="button" class="mode" data-mode="wrap" role="radio">Wrap</button>
+            </div>
+            <p class="mode-desc muted small" id="modeDesc"></p>
+            <div class="actions">
+              <button class="btn primary" id="startBtn" type="button">Start</button>
+              <button class="btn ghost" id="restartBtn" type="button" hidden>Restart</button>
+            </div>
+            <details class="howto" id="howto">
+              <summary>How to play</summary>
+              <ul>
+                <li>Eat the berries to grow. Each one speeds you up a little.</li>
+                <li>Don't run into yourself (or the walls, in Walls mode).</li>
+                <li>Steer with arrow keys or WASD, swipe on the board, or use the D-pad.</li>
+                <li>Space or P pauses.</li>
+              </ul>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <div class="dpad" id="dpad" hidden>
+        <button type="button" class="pad up" data-dir="up" aria-label="Up">▲</button>
+        <button type="button" class="pad left" data-dir="left" aria-label="Left">◀</button>
+        <button type="button" class="pad right" data-dir="right" aria-label="Right">▶</button>
+        <button type="button" class="pad down" data-dir="down" aria-label="Down">▼</button>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <span class="mode-tag" id="modeTag">Walls</span>
+      <button class="btn small ghost" id="dpadBtn" type="button" aria-pressed="false">D-pad</button>
+      <button class="btn small" id="newBtn" type="button">New game</button>
+    </footer>
+  </div>
+</body>
+</html>

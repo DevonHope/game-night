@@ -18,6 +18,8 @@ let showQr = false;
 let passArmed = false; // Word Heist: "End our turn" needs a second tap
 let pendingWord = null; // Word Heist: word sent, waiting to see it accepted
 let focusKey = '';
+let draftTimer = null;
+let bidPick = { key: '', qty: 1, face: 2 }; // Liar's Dice: the bid being put together
 const drafts = {};
 
 const conn = connect({
@@ -214,6 +216,17 @@ const STAGE = {
     h('ol', { class: 'option-list' }, s.options.map((o) => h('li', null, o.label))),
     progressChips(s.progress),
   ],
+  answers: (s) => [
+    h('p', { class: 'kicker' }, s.kicker),
+    h('h2', { class: 'prompt' }, s.title),
+    h('div', { class: 'answer-rows' }, s.rows.map((r) => h('div', { class: 'answer-row' },
+      h('h3', null, r.label),
+      r.cells.length
+        ? h('div', { class: 'answer-cells' }, r.cells.map((c) => h('span', {
+          class: `answer-cell${c.valid ? '' : ' invalid'}${c.points === 100 ? ' unique' : ''}`, style: { '--c': c.color },
+        }, h('b', null, c.text), h('span', { class: 'who' }, c.name), h('i', null, c.points ? `+${c.points}` : '✗'))))
+        : h('p', { class: 'muted small' }, 'No answers')))),
+  ],
   reveal: (s) => [
     h('p', { class: 'kicker' }, s.kicker),
     h('h2', { class: 'prompt' }, s.title),
@@ -301,20 +314,115 @@ const VIEWS = {
     STAGE[m.stage.type]?.(m.stage),
   ],
 
-  final(v, m) {
+  final(view, m) {
+    const v = { ...m.stage, ...view };
     const ctl = m.me.controls;
     return [
       h('p', { class: 'kicker' }, 'Game over'),
       v.banner
-        ? h('h1', { class: `wait-title t-${v.team}-text` }, v.won ? 'Your crew won! 🎉' : v.banner)
+        ? h('h1', { class: `wait-title${v.team ? ` t-${v.team}-text` : ''}` }, v.won ? 'Your crew won! 🎉' : v.banner)
         : h('h1', { class: 'wait-title' }, v.rank === 1 ? 'You won! 🎉' : `You came #${v.rank} of ${v.count}`),
       v.reason && h('p', null, v.reason),
-      v.cards ? renderBoard(v.cards) : scoreboard(m.scores),
+      v.cards ? renderBoard(v.cards) : v.dots ? [dotsBoard(v.dots, false), scoreboard(m.scores)] : scoreboard(m.scores),
       ctl
         ? h('div', { class: 'row' },
           h('button', { class: 'btn primary big', onclick: () => conn.send({ t: 'start' }) }, 'Play again'),
           h('button', { class: 'btn big', onclick: () => conn.send({ t: 'lobby' }) }, 'Back to lobby'))
         : h('p', { class: 'waiting' }, `Waiting for ${m.admin} to pick what's next…`),
+    ];
+  },
+
+  form(v, m) {
+    const key = (name) => `${v.key}.${name}`;
+    return [
+      v.kicker && h('p', { class: 'kicker' }, v.kicker),
+      h('h2', { class: 'prompt' }, v.title),
+      v.sub && h('p', { class: 'muted' }, v.sub),
+      h('form', {
+        class: 'multi-form', 'data-key': v.key,
+        oninput: (e) => saveDraft(e.currentTarget, v),
+        onchange: (e) => saveDraft(e.currentTarget, v),
+        onkeydown: (e) => {
+          // Enter moves to the next box; on the last one it submits.
+          if (e.key !== 'Enter' || e.shiftKey || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || e.target.type === 'radio') return;
+          e.preventDefault();
+          const boxes = [...e.currentTarget.querySelectorAll('input:not([type=radio]), textarea')];
+          const next = boxes[boxes.indexOf(e.target) + 1];
+          if (next) next.focus(); else e.currentTarget.requestSubmit();
+        },
+        onsubmit: (e) => {
+          e.preventDefault();
+          clearTimeout(draftTimer);
+          input({ values: Object.fromEntries(new FormData(e.currentTarget)) });
+        },
+      },
+        v.fields.map((f, i) => h('label', { class: 'field' }, f.label,
+          h(f.short ? 'input' : 'textarea', {
+            name: f.name, maxlength: f.max, rows: f.short ? null : 2, placeholder: f.placeholder || '', autocomplete: 'off',
+            enterkeyhint: i === v.fields.length - 1 && !v.pick ? 'done' : 'next', value: drafts[key(f.name)] || '',
+            'data-autofocus': i === 0,
+          }))),
+        v.pick && h('fieldset', { class: 'pick' }, h('legend', null, v.pick.label),
+          h('div', { class: 'pick-row' }, v.pick.options.map((o) => h('label', { class: 'pick-opt' },
+            h('input', { type: 'radio', name: v.pick.name, value: o.value, checked: drafts[key(v.pick.name)] === o.value }),
+            h('span', null, o.label))))),
+        h('button', { class: 'btn primary big', type: 'submit' }, v.submit || 'Send')),
+      progressChips(m.stage.progress),
+    ];
+  },
+
+  dice(v, m) {
+    const s = m.stage;
+    const pickKey = `${v.round}|${s.bid ? `${s.bid.qty}x${s.bid.face}` : '-'}`;
+    if (bidPick.key !== pickKey) bidPick = { key: pickKey, qty: v.minBid.qty, face: v.minBid.face };
+    const valid = (q, f) => q >= 1 && q <= v.maxQty && (!s.bid || q > s.bid.qty || (q === s.bid.qty && f > s.bid.face));
+    const setPick = (q, f) => { bidPick.qty = q; bidPick.face = f; rerender(); };
+    return [
+      h('div', { class: 'seats' }, s.players.map((p) => h('div', {
+        class: `seat${p.turn ? ' turn' : ''}${p.out ? ' out' : ''}`, style: { '--c': p.color },
+      }, h('b', null, p.name), h('span', null, p.out ? 'out' : `${p.dice} ${p.dice === 1 ? 'die' : 'dice'}`)))),
+      s.reveal
+        ? diceReveal(s.reveal)
+        : h('div', { class: 'bid-box' },
+          s.bid
+            ? [h('p', { class: 'muted small' }, `${s.bid.name} says there are at least`),
+              h('p', { class: 'bid' }, h('span', null, `${s.bid.qty} ×`), die(s.bid.face))]
+            : h('p', { class: 'bid-open' }, `${s.turnName} opens the bidding`),
+          h('p', { class: 'muted small' }, `${s.total} dice in play · 1s are wild`)),
+      v.out
+        ? h('p', { class: 'waiting' }, "You're out — enjoy the bluffing!")
+        : h('div', { class: 'my-dice' }, h('p', { class: 'muted small' }, 'Your dice (only you see these)'),
+          h('div', { class: 'dice-row' }, v.myDice.map((d) => die(d, s.bid && (d === s.bid.face || d === 1))))),
+      v.myTurn
+        ? h('div', { class: 'bid-controls' },
+          h('p', { class: 'turn-status mine' }, 'Your turn'),
+          h('div', { class: 'stepper' },
+            h('button', { class: 'btn', 'aria-label': 'Fewer', onclick: () => setPick(Math.max(1, bidPick.qty - 1), bidPick.face) }, '−'),
+            h('span', { class: 'qty' }, `${bidPick.qty} ×`),
+            h('button', { class: 'btn', 'aria-label': 'More', onclick: () => setPick(Math.min(v.maxQty, bidPick.qty + 1), bidPick.face) }, '+')),
+          h('div', { class: 'faces' }, [2, 3, 4, 5, 6].map((f) => h('button', {
+            class: `face-btn${bidPick.face === f ? ' on' : ''}`, 'aria-label': `Face ${f}`, onclick: () => setPick(bidPick.qty, f),
+          }, die(f)))),
+          h('div', { class: 'row' },
+            h('button', {
+              class: 'btn primary big', disabled: !valid(bidPick.qty, bidPick.face),
+              onclick: () => input({ action: 'bid', qty: bidPick.qty, face: bidPick.face }),
+            }, `Bid ${bidPick.qty} × ${bidPick.face}`),
+            v.canCall && h('button', { class: 'btn big liar', onclick: () => input({ action: 'call' }) }, 'Liar!')))
+        : !s.reveal && h('p', { class: 'waiting' }, `${s.turnName} is deciding…`),
+      s.history.length
+        ? h('details', { class: 'history' }, h('summary', null, `Bids this round (${s.history.length})`),
+          h('ol', null, s.history.map((b) => h('li', null, `${b.name}: ${b.qty} × ${b.face}`))))
+        : null,
+    ];
+  },
+
+  dots(v, m) {
+    const s = m.stage;
+    return [
+      h('div', { class: 'chips' }, s.tally.map((t) => h('span', { class: `chip${t.turn ? ' done' : ''}`, style: { '--c': t.color } }, `${t.name} · ${t.boxes}`))),
+      h('p', { class: `turn-status${v.myTurn ? ' mine' : ''}` }, v.myTurn ? 'Your turn: tap a gap between two dots' : `${s.turnName}'s turn`),
+      dotsBoard(s, v.myTurn),
     ];
   },
 
@@ -419,6 +527,53 @@ const VIEWS = {
       h('div', { class: 'heist-side' }, side));
   },
 };
+
+function saveDraft(form, v) {
+  const values = Object.fromEntries(new FormData(form));
+  for (const [name, value] of Object.entries(values)) drafts[`${v.key}.${name}`] = value;
+  if (!v.draft) return;
+  // Send what's typed so far, so it still counts if time runs out before "done".
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => input({ draft: true, values }), 600);
+}
+
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+function die(face, hit) {
+  return h('span', { class: `die${hit ? ' hit' : ''}`, role: 'img', 'aria-label': String(face) },
+    Array.from({ length: 9 }, (_, i) => h('span', { class: PIPS[face].includes(i) ? 'pip on' : 'pip' })));
+}
+
+function diceReveal(r) {
+  return h('div', { class: 'dice-reveal' },
+    h('p', null, `${r.caller} called ${r.bidder}'s bid: at least ${r.qty} × ${r.face}`),
+    h('p', { class: 'result' }, `There were ${r.matched}. ${r.bidTrue ? 'The bid was true!' : 'It was a bluff!'}`),
+    h('p', { class: 'muted' }, `${r.loser} loses a die${r.eliminated ? ' and is out' : ''}.`),
+    h('div', { class: 'all-dice' }, r.shown.map((sh) => h('div', { class: 'shown' }, h('b', null, sh.name),
+      h('div', { class: 'dice-row small' }, sh.dice.map((d) => die(d, d === r.face || d === 1)))))));
+}
+
+function dotsBoard(s, interactive) {
+  const n = s.n;
+  const cells = [];
+  for (let r = 0; r <= 2 * n; r++) {
+    for (let c = 0; c <= 2 * n; c++) {
+      if (r % 2 === 0 && c % 2 === 0) { cells.push(h('span', { class: 'dot' })); continue; }
+      if (r % 2 === 1 && c % 2 === 1) {
+        const b = s.boxes[(r - 1) / 2][(c - 1) / 2];
+        cells.push(h('span', { class: `box${b ? ' taken' : ''}`, style: b ? { '--c': b.color } : null }, b ? b.initial : ''));
+        continue;
+      }
+      const id = r % 2 === 0 ? `h-${r / 2}-${(c - 1) / 2}` : `v-${(r - 1) / 2}-${c / 2}`;
+      const color = r % 2 === 0 ? s.h[r / 2][(c - 1) / 2] : s.v[(r - 1) / 2][c / 2];
+      const cls = `edge ${r % 2 === 0 ? 'eh' : 'ev'}${color ? ' taken' : ''}${id === s.last ? ' last' : ''}`;
+      cells.push(!color && interactive
+        ? h('button', { class: `${cls} free`, 'aria-label': 'Draw line', onclick: () => input({ edge: id }) })
+        : h('span', { class: cls, style: color ? { '--c': color } : null }));
+    }
+  }
+  const tracks = `repeat(${n}, var(--dot) 1fr) var(--dot)`;
+  return h('div', { class: 'dots-board', style: { gridTemplateColumns: tracks, gridTemplateRows: tracks } }, cells);
+}
 
 function confirmGuess() {
   if (selected < 0) return;

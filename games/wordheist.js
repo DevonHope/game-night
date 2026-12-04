@@ -17,6 +17,7 @@ const WORD_MAX = 20;
 const CLUE_MAX = 24;
 const TEAMS = ['coral', 'teal'];
 const TEAM_NAMES = { coral: 'Coral Crew', teal: 'Teal Crew' };
+const TEAM_COLORS = { coral: '#ff7b6b', teal: '#2ec4b6' }; // match --coral / --teal in style.css
 const other = (team) => (team === 'coral' ? 'teal' : 'coral');
 
 module.exports = {
@@ -54,6 +55,8 @@ class WordHeist {
     players.forEach((p, i) => { this.team[p.pid] = TEAMS[i % 2]; });
     for (const t of TEAMS) this.captain[t] = this.members(t)[0]?.pid ?? null;
   }
+
+  colorFor(p) { return TEAM_COLORS[this.team[p.pid]] || null; }
 
   members(team) { return this.room.players.filter((p) => this.team[p.pid] === team); }
 
@@ -279,7 +282,7 @@ class WordHeist {
       info[t] = {
         name: TEAM_NAMES[t],
         members: this.members(t).map((p) => ({
-          pid: p.pid, name: p.name, color: p.color,
+          pid: p.pid, name: p.name, color: this.room.colorOf(p),
           captain: this.captain[t] === p.pid, connected: this.room.connected(p),
         })),
       };
@@ -311,7 +314,7 @@ class WordHeist {
 
   wordsProgress() {
     return this.room.players.filter((p) => this.entries[p.pid]).map((p) => ({
-      name: p.name, color: p.color, done: this.entries[p.pid].length >= this.quota[p.pid],
+      name: p.name, color: this.room.colorOf(p), done: this.entries[p.pid].length >= this.quota[p.pid],
       count: this.entries[p.pid].length, quota: this.quota[p.pid], connected: this.room.connected(p),
     }));
   }

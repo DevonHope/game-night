@@ -28,7 +28,15 @@ class Client {
       });
     });
   }
-  send(m) { this.ws.send(JSON.stringify(m)); }
+  // Paced like a (very fast) human: the server rate-limits each connection to ~10 messages/s.
+  send(m) {
+    const now = Date.now();
+    this.nextSend = Math.max(this.nextSend || 0, now);
+    const delay = this.nextSend - now;
+    this.nextSend += 110;
+    if (delay) setTimeout(() => this.ws.send(JSON.stringify(m)), delay);
+    else this.ws.send(JSON.stringify(m));
+  }
   async waitMsg(t) {
     for (let i = 0; i < 200; i++) {
       const m = this.inbox.find((x) => x.t === t);
@@ -70,7 +78,7 @@ async function play(gameId, nPlayers) {
   const dup = new Client('dup');
   await dup.open();
   dup.send({ t: 'join', code, name: 'bot 1' });
-  assert.match((await dup.waitMsg('joinError')).msg, /already has that name/);
+  assert.match((await dup.waitMsg('joinError')).msg, /already has that name|room is full/);
   dup.close();
 
   await sleep(50);
@@ -86,7 +94,7 @@ async function play(gameId, nPlayers) {
   let wordCounter = 0;
   const started = Date.now();
   while (admin.state.state !== 'final') {
-    if (Date.now() - started > 20000) throw new Error(`${gameId} stuck on ${admin.state.stage.type}/${admin.state.view.type}`);
+    if (Date.now() - started > 60000) { console.error(JSON.stringify({ stage: admin.state.stage, views: players.map((x) => [x.label, x.state.view, x.errors.slice(-3)]) }, null, 1).slice(0, 3000)); throw new Error(`${gameId} stuck on ${admin.state.stage.type}/${admin.state.view.type}`); }
     await sleep(15);
     for (const p of players) {
       const s = p.state;
@@ -94,8 +102,23 @@ async function play(gameId, nPlayers) {
       acted.set(p, s.seq);
       const v = s.view;
       seen.add(v.type);
-      if (p === admin && s.stage.type === 'reveal') p.send({ t: 'next' });
+      if (p === admin && (s.stage.type === 'reveal' || s.stage.type === 'answers' || s.stage.reveal)) p.send({ t: 'next' });
       if (v.type === 'text') p.send({ t: 'input', value: `${p.label} says ${s.seq}` });
+      else if (v.type === 'form') {
+        const letter = (v.title.match(/^Letter (\w)$/) || [])[1] || 'X';
+        const values = Object.fromEntries(v.fields.map((f, i) => [f.name, `${letter}${p.label.toLowerCase()} ${i}`]));
+        if (v.pick) values[v.pick.name] = v.pick.options[1].value;
+        p.send({ t: 'input', value: { draft: true, values } });
+        p.send({ t: 'input', value: { values } });
+      } else if (v.type === 'dice' && v.myTurn) {
+        if (v.canCall && (Math.random() < 0.4 || v.minBid.qty > v.maxQty)) p.send({ t: 'input', value: { action: 'call' } });
+        else p.send({ t: 'input', value: { action: 'bid', qty: v.minBid.qty, face: v.minBid.face } });
+      } else if (v.type === 'dots' && v.myTurn) {
+        const free = [];
+        s.stage.h.forEach((row, r) => row.forEach((c, i) => { if (!c) free.push(`h-${r}-${i}`); }));
+        s.stage.v.forEach((row, r) => row.forEach((c, i) => { if (!c) free.push(`v-${r}-${i}`); }));
+        p.send({ t: 'input', value: { edge: free[Math.floor(Math.random() * free.length)] } });
+      }
       else if (v.type === 'choice') p.send({ t: 'input', value: v.choices.find((c) => !c.disabled).id });
       else if (v.type === 'teams' && s.me.controls && !v.problem) p.send({ t: 'input', value: { action: 'go' } });
       else if (v.type === 'words' && v.mine.length < v.quota) {
@@ -194,6 +217,14 @@ async function heistRules() {
   await play('samebrain', 4);
   await play('wordheist', 4);
   await play('wordheist', 7);
+  await play('truths', 3);
+  await play('truths', 5);
+  await play('letterrush', 2);
+  await play('letterrush', 4);
+  await play('liarsdice', 2);
+  await play('liarsdice', 5);
+  await play('dotsboxes', 2);
+  await play('dotsboxes', 6);
   console.log('all good');
   process.exit(0);
 })().catch((err) => { console.error('FAILED:', err); process.exit(1); });

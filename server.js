@@ -7,6 +7,7 @@ const QRCode = require('qrcode');
 const { Room, newCode, send } = require('./lib/room');
 const GAMES = require('./games');
 const auth = require('./lib/auth');
+const { soloList } = require('./games/solo');
 
 const PORT = Number(process.env.PORT) || 8080;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -61,10 +62,14 @@ function readLinks() {
 function serveStatic(pathname, res) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return respond(res, 400, 'text/plain', 'Bad path'); }
-  if (rel === '/') rel = '/index.html';
+  if (rel.endsWith('/')) rel += 'index.html';
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) return respond(res, 404, 'text/plain', 'Not found');
   fs.readFile(file, (err, data) => {
+    if (err?.code === 'EISDIR') {
+      res.writeHead(301, { Location: `${pathname}/` });
+      return res.end();
+    }
     if (err) return respond(res, 404, 'text/plain', 'Not found');
     respond(res, 200, TYPES[path.extname(file)] || 'application/octet-stream', data);
   });
@@ -77,7 +82,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/healthz') return respond(res, 200, 'text/plain', 'ok');
     if (p === '/api/games') {
-      return respond(res, 200, TYPES['.json'], JSON.stringify({ games: gameList(), links: readLinks() }));
+      return respond(res, 200, TYPES['.json'], JSON.stringify({ games: gameList(), solo: soloList(), links: readLinks() }));
     }
     if (p === '/auth/login') return await auth.login(req, res, url);
     if (p === '/auth/callback') return await auth.callback(req, res, url);

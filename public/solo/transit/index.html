@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06071a">
+  <title>Night Transit · Game Night</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/solo/transit/game.css">
+  <script type="module" src="/solo/transit/game.js"></script>
+</head>
+<body class="transit">
+  <div class="nt-app">
+    <header class="nt-bar">
+      <a class="nt-back" href="/">← Game Night</a>
+      <h1 class="nt-title">Night Transit</h1>
+      <div class="nt-stats">
+        <span class="nt-stat" title="Riders delivered"><span class="nt-lbl">Riders</span> <b id="score">0</b></span>
+        <span class="nt-stat"><span class="nt-lbl">Best</span> <b id="best">0</b></span>
+        <span class="nt-clock" title="Week and day"><span class="nt-dial" id="dial"></span><b id="dayLbl">Mon</b> <span class="nt-lbl" id="weekLbl">Week 1</span></span>
+      </div>
+      <div class="nt-speed" role="group" aria-label="Game speed">
+        <button class="nt-spd" id="btnPause" type="button" aria-label="Pause" title="Pause (space)"><span class="i-pause"></span></button>
+        <button class="nt-spd" type="button" data-speed="1" aria-label="Normal speed" title="Normal speed (1)">1×</button>
+        <button class="nt-spd" type="button" data-speed="2" aria-label="Double speed" title="Double speed (2)">2×</button>
+      </div>
+    </header>
+
+    <main class="nt-stage" id="stage">
+      <canvas id="cv" aria-label="City transit map"></canvas>
+      <div class="nt-paused" id="pausedTag" hidden>Paused</div>
+      <div class="nt-toast" id="toast" hidden></div>
+
+      <div class="nt-pop" id="linePop" hidden>
+        <p class="nt-pop-title"><span class="nt-swatch" id="popSwatch"></span><b id="popName">Line</b></p>
+        <p class="nt-pop-info muted" id="popInfo"></p>
+        <div class="nt-pop-actions">
+          <button class="btn small" type="button" id="popTrain">+ Train</button>
+          <button class="btn small" type="button" id="popCar">+ Carriage</button>
+          <button class="btn small nt-danger" type="button" id="popRemove">Remove line</button>
+        </div>
+      </div>
+
+      <div class="nt-overlay" id="howto">
+        <div class="nt-panel">
+          <p class="nt-kicker">Game Night · solo</p>
+          <h2 class="nt-h">Night Transit</h2>
+          <p class="muted">The city never sleeps. Wire up its stations before the platforms overflow.</p>
+          <ul class="nt-rules">
+            <li><b>Drag</b> from a station through others to lay a line. Every line gets a train.</li>
+            <li>Each rider shows the <b>shape</b> of the station they want. They change trains where lines meet.</li>
+            <li>Drag a line's <b>end tab</b> to extend it, or back over its stations to shorten it. Drag the middle of a line onto a station to add a stop. Close a line on its first station to make a loop.</li>
+            <li>Crossing the <b>river</b> takes a tunnel. Tap a colour at the bottom to add trains or remove a line.</li>
+            <li>More than 6 riders waiting fills a red ring. If it closes, the night is over.</li>
+            <li>Every week you pick an upgrade.</li>
+          </ul>
+          <p class="muted nt-best-line">Best so far: <b id="howBest">0</b></p>
+          <button class="btn primary big" type="button" id="btnStart">Start</button>
+        </div>
+      </div>
+
+      <div class="nt-overlay" id="upgrade" hidden>
+        <div class="nt-panel">
+          <p class="nt-kicker" id="upWeek">Week 1 done</p>
+          <h2 class="nt-h">Pick an upgrade</h2>
+          <div class="nt-opts" id="upOpts"></div>
+        </div>
+      </div>
+
+      <div class="nt-overlay" id="over" hidden>
+        <div class="nt-panel">
+          <p class="nt-kicker nt-alarm">Gridlock</p>
+          <h2 class="nt-h" id="overTitle">The night is over</h2>
+          <p class="muted" id="overText"></p>
+          <div class="nt-final">
+            <div><span class="nt-lbl">Riders</span><b id="overScore">0</b></div>
+            <div><span class="nt-lbl">Best</span><b id="overBest">0</b></div>
+          </div>
+          <p class="nt-newbest" id="overNew" hidden>New best!</p>
+          <div class="nt-row">
+            <button class="btn primary big" type="button" id="btnRestart">Ride again</button>
+            <a class="btn ghost" href="/">Game Night</a>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="nt-palette" id="palette">
+      <div class="nt-lines" id="lineChips"></div>
+      <div class="nt-res" id="resources"></div>
+    </footer>
+  </div>
+  <div class="nt-safe-probe" id="safeProbe"></div>
+</body>
+</html>

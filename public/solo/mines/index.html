@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mines · Game Night</title>
+  <meta name="theme-color" content="#14112b">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/solo/mines/game.css">
+  <script src="/solo/mines/game.js" defer></script>
+</head>
+<body class="solo mines">
+  <div class="app" id="app">
+    <header class="bar" id="bar">
+      <div class="bar-top">
+        <a class="back" href="/">← <span>Game Night</span></a>
+        <h1 class="name">Mines</h1>
+        <div class="stats">
+          <div class="stat"><span class="lbl">Time</span><b id="time">0:00</b></div>
+          <div class="stat"><span class="lbl">Best</span><b id="best">–</b></div>
+        </div>
+      </div>
+      <div class="bar-controls" id="controls">
+        <div class="seg" id="diffs" role="radiogroup" aria-label="Difficulty">
+          <button type="button" role="radio" data-d="easy">Easy</button>
+          <button type="button" role="radio" data-d="medium">Medium</button>
+          <button type="button" role="radio" data-d="hard">Hard</button>
+        </div>
+        <button class="btn small primary" id="newBtn" type="button" title="New game (N)">New</button>
+        <button class="btn small ghost icon" id="helpBtn" type="button" aria-label="How to play" title="How to play (?)">?</button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <div class="board" id="board" tabindex="0" role="grid" aria-label="Minefield"></div>
+    </main>
+
+    <footer class="foot">
+      <div class="left" title="Mines left (mines minus flags)">
+        <span class="mine-icon" aria-hidden="true"></span><b id="left">10</b><span class="sr">mines left</span>
+      </div>
+      <div class="seg mode" id="modes" role="radiogroup" aria-label="Tap mode">
+        <button type="button" role="radio" data-m="dig"><span class="dig-icon" aria-hidden="true"></span>Dig</button>
+        <button type="button" role="radio" data-m="flag"><span class="flag-icon" aria-hidden="true"></span>Flag</button>
+      </div>
+      <p class="tip muted" id="tip">Right-click or long-press to flag</p>
+    </footer>
+
+    <div class="endcard" id="end" hidden>
+      <p class="end-title" id="endTitle"></p>
+      <p class="end-sub" id="endSub"></p>
+      <div class="end-actions">
+        <button class="btn primary" id="againBtn" type="button">New game</button>
+        <button class="btn ghost" id="closeEndBtn" type="button">Look at board</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="help" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+        <h2 id="helpTitle">How to play</h2>
+        <ul>
+          <li>Clear every square that has no mine under it. Your first dig is always safe.</li>
+          <li>A number tells you how many of the 8 squares around it hide a mine.</li>
+          <li>Mark squares you think are mined with a flag. <b>Desktop:</b> right-click. <b>Touch:</b> long-press, or switch the bottom toggle to <b>Flag</b>.</li>
+          <li>Tap a number whose mines are all flagged to dig all its other neighbours at once.</li>
+          <li>Keyboard: arrows move, Space/Enter digs, F flags, N starts a new game.</li>
+        </ul>
+        <button class="btn primary" id="helpClose" type="button">Got it</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

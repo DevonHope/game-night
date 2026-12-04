@@ -7,7 +7,7 @@ form.addEventListener('submit', (e) => {
   location.href = `/${encodeURIComponent(form.code.value)}`;
 });
 
-const [{ games, links }, { user }] = await Promise.all([
+const [{ games, solo, links }, { user }] = await Promise.all([
   fetch('/api/games').then((r) => r.json()),
   fetch('/api/me').then((r) => r.json()),
 ]);
@@ -31,6 +31,16 @@ document.getElementById('games').append(...games.map((g) => {
     h('div', { class: 'game-meta' }, `${g.minPlayers}–${g.maxPlayers} players`),
     h('span', { class: 'btn primary' }, user ? 'Start a room' : 'Sign in to start'));
 }));
+
+if (solo.length) {
+  document.getElementById('solo-section').hidden = false;
+  document.getElementById('solo').append(...solo.map((g) => h('a', { class: 'game-card', href: g.url, style: { '--accent': g.accent } },
+    h('div', { class: 'game-emoji' }, g.emoji),
+    h('h3', null, g.name),
+    h('p', null, g.tagline),
+    h('div', { class: 'game-meta' }, '1 player'),
+    h('span', { class: 'btn primary' }, 'Play'))));
+}
 
 if (links.length) {
   document.getElementById('links-section').hidden = false;

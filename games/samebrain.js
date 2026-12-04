@@ -103,7 +103,7 @@ class SameBrain {
     if (this.phase === 'answer') {
       return {
         type: 'prompt', ...base, hint: 'Waiting for answers…',
-        progress: this.room.players.map((p) => ({ name: p.name, color: p.color, done: this.answers.has(p.pid), connected: this.room.connected(p) })),
+        progress: this.room.players.map((p) => ({ name: p.name, color: this.room.colorOf(p), done: this.answers.has(p.pid), connected: this.room.connected(p) })),
       };
     }
     return {

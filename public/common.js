@@ -51,7 +51,10 @@ export function morph(from, to) {
     if (!to.hasAttribute(name) && !(keepOpen && name === 'open')) from.removeAttribute(name);
   }
   for (const { name, value } of [...to.attributes]) {
-    if (from.getAttribute(name) !== value && !(keepOpen && name === 'open')) from.setAttribute(name, value);
+    if (name === 'style') {
+      // via CSSOM: the CSP (style-src 'self') blocks setAttribute('style', …)
+      if (from.style.cssText !== to.style.cssText) from.style.cssText = to.style.cssText;
+    } else if (from.getAttribute(name) !== value && !(keepOpen && name === 'open')) from.setAttribute(name, value);
   }
   from._on = to._on;
   for (const type of Object.keys(to._on || {})) from.addEventListener(type, dispatch);
