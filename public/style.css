@@ -19,11 +19,16 @@ html, body { margin: 0; min-height: 100%; }
 body {
   font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text);
+  background: var(--bg);
+  line-height: 1.35;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+/* Backdrop pinned to the viewport (background-attachment: fixed is unreliable on phones). */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(1200px 700px at 15% -10%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 60%),
               radial-gradient(900px 600px at 110% 110%, #3a2a8a, transparent 60%), var(--bg);
-  background-attachment: fixed;
-  line-height: 1.35;
-  -webkit-font-smoothing: antialiased;
 }
 a { color: inherit; }
 h1, h2, h3 { line-height: 1.1; margin: 0 0 .4em; letter-spacing: -0.01em; }
@@ -123,22 +128,31 @@ blockquote { margin: 1em 0; padding: .8em 1em; border-left: 4px solid var(--acce
 /* ---------- game screen (any device) ---------- */
 body.play { min-height: 100dvh; }
 .screen {
+  --pad-l: max(1rem, env(safe-area-inset-left));
+  --pad-r: max(1rem, env(safe-area-inset-right));
   width: 100%; max-width: 860px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(1rem, env(safe-area-inset-left));
+  padding: 0 var(--pad-r) 0 var(--pad-l);
   font-size: clamp(1rem, .9rem + .4vw, 1.25rem);
 }
 .screen.v-board, .screen.v-final { max-width: 1400px; }
+.topbar, .admin-bar {
+  /* run the bar's background out to the screen edges, keeping its content inside the safe area */
+  margin-left: calc(-1 * var(--pad-l)); margin-right: calc(-1 * var(--pad-r));
+  padding-left: var(--pad-l); padding-right: var(--pad-r);
+}
 .topbar {
-  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .8rem; padding: .6rem 0;
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .8rem;
+  padding-top: calc(.6rem + env(safe-area-inset-top)); padding-bottom: .6rem;
   background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
 }
-.topbar .brand { font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .brand { font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .topbar .room { font-weight: 900; letter-spacing: .15em; color: var(--muted); font-size: .85em; }
 .topbar .timer { margin-left: auto; font-size: .85em; width: 2.7em; height: 2.7em; }
-.topbar .me { margin-left: auto; font-weight: 900; border-bottom: 3px solid var(--c); white-space: nowrap; }
+.topbar .me { margin-left: auto; font-weight: 900; border-bottom: 3px solid var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; flex: none; }
+.topbar .room { flex: none; }
 .topbar .timer:not([hidden]) + .me { margin-left: 0; }
 .topbar .me b { color: var(--accent); }
-.content { flex: 1; display: flex; flex-direction: column; gap: .5rem; padding: 1rem 0 1.5rem; }
+.content { flex: 1; display: flex; flex-direction: column; gap: .5rem; padding: 1rem 0 calc(1.5rem + env(safe-area-inset-bottom)); min-width: 0; }
 .content > * { margin-top: 0; margin-bottom: 0; }
 .content > .btn { align-self: center; }
 .game-title { font-size: clamp(1.8rem, 1.2rem + 2.5vw, 3rem); text-align: center; }
@@ -180,7 +194,7 @@ details > summary { cursor: pointer; font-weight: 800; color: var(--muted); padd
 .scores { border-top: 1px solid var(--line); padding: .4rem 0; }
 .admin-bar {
   position: sticky; bottom: 0; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; justify-content: flex-end;
-  padding: .6rem 0 calc(.6rem + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 90%, transparent);
+  padding-top: .6rem; padding-bottom: calc(.6rem + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 90%, transparent);
   backdrop-filter: blur(8px); border-top: 1px solid var(--line);
 }
 .admin-bar .muted { margin-right: auto; }
@@ -216,15 +230,16 @@ details > summary { cursor: pointer; font-weight: 800; color: var(--muted); padd
 .t-teal-text { color: var(--teal); }
 .t-coral-btn { border-color: var(--coral); }
 .t-teal-btn { border-color: var(--teal); }
-.team-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem auto; max-width: 900px; text-align: left; }
-.team-col { border: 2px solid var(--team); border-radius: 16px; padding: .8rem 1rem; background: color-mix(in srgb, var(--team) 12%, transparent); }
-.team-col.mine { box-shadow: 0 0 0 3px color-mix(in srgb, var(--team) 50%, transparent); }
+.team-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: 1rem auto; width: 100%; max-width: 900px; text-align: left; }
+.team-col { min-width: 0; border: 2px solid var(--team); border-radius: 16px; padding: clamp(.5rem, 2vw, .8rem) clamp(.6rem, 2.5vw, 1rem); background: color-mix(in srgb, var(--team) 12%, transparent); }
+.team-col.mine { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--team) 60%, transparent); }
 .team-col h3 { color: var(--team); }
 .team-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
-.team-col li { display: flex; align-items: center; gap: .5em; font-weight: 700; }
+.team-col li { display: flex; align-items: center; flex-wrap: wrap; gap: .2em .5em; font-weight: 700; min-width: 0; }
+.team-col .name { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team-col li.away { opacity: .45; }
 .dot { width: .7em; height: .7em; border-radius: 50%; flex: none; }
-.badge { font-size: .7em; text-transform: uppercase; letter-spacing: .06em; background: var(--team); color: #17122e; padding: .15em .5em; border-radius: 6px; margin-left: auto; }
+.badge { flex: none; font-size: .7em; text-transform: uppercase; letter-spacing: .06em; background: var(--team); color: #17122e; padding: .15em .5em; border-radius: 6px; margin-left: auto; }
 .team-pills { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: center; }
 .team-pill { border: 2px solid var(--team); border-radius: 999px; padding: .3em .9em; font-weight: 700; opacity: .7; }
 .team-pill b { color: var(--team); font-size: 1.3em; }
@@ -271,14 +286,20 @@ button.tile:active { transform: translateY(2px); box-shadow: none; }
   .heist-board { max-width: calc((100dvh - 9rem) * 1.6); }
   .board .tile { aspect-ratio: 8 / 5; font-size: clamp(.7rem, 1.25vw, 1.6rem); }
 }
-.confirm-bar {
-  position: sticky; bottom: calc(.6rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .5rem;
-  flex-wrap: wrap; justify-content: center; background: var(--bg2); border: 2px solid var(--accent); border-radius: 16px;
-  padding: .6rem; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); z-index: 4;
+.guess-box {
+  min-height: 6.4em; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: .5rem;
+  background: var(--panel); border: 2px dashed var(--line); border-radius: 16px; padding: .6rem;
 }
-.confirm-bar span { width: 100%; text-align: center; font-size: 1.1em; }
+.guess-box.picked { border: 2px solid var(--accent); background: var(--bg2); }
+.guess-q { width: 100%; text-align: center; font-size: 1.05em; }
+.end-turn { margin-top: 1rem; }
+.end-turn.armed { background: #ffd166; color: #17122e; border-color: transparent; }
 .clue-log ul { list-style: none; padding: 0; margin: .3rem 0 .8rem; display: grid; gap: .4rem; }
 .clue-log li { border-left: 5px solid var(--team); padding: .3em .6em; background: var(--panel); border-radius: 0 8px 8px 0; display: grid; }
 .clue-log li span { color: var(--muted); font-size: .9em; }
-.clue-log .team-cols { grid-template-columns: 1fr 1fr; font-size: .9em; }
+.clue-log .team-cols { font-size: .9em; }
 .my-role { text-align: center; font-weight: 900; color: var(--team); text-transform: uppercase; letter-spacing: .08em; font-size: .9em; }
+.tile-word.long { font-size: .85em; }
+.tile-word.xlong { font-size: .7em; }
+.tile-word { overflow-wrap: normal; word-break: normal; hyphens: auto; }
+@media (max-width: 400px) { .topbar .brand-name { display: none; } }

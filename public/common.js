@@ -1,25 +1,64 @@
 // Shared browser helpers: DOM builder, the realtime connection, timers, toasts.
 
+// Event handlers live on the element (el._on) behind one shared listener, so
+// morph() can hand an updated handler to a node that stays on screen.
+function dispatch(e) { this._on?.[e.type]?.call(this, e); }
+
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
+  let value;
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
+    if (k === 'value') value = v;
+    else if (k === 'class') el.className = v;
     else if (k === 'style') {
       for (const [prop, val] of Object.entries(v)) {
         if (prop.startsWith('--')) el.style.setProperty(prop, val);
         else el.style[prop] = val;
       }
-    }
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k in el && typeof v !== 'string') el[k] = v;
-    else el.setAttribute(k, v === true ? '' : v);
+    } else if (k.startsWith('on')) {
+      (el._on ||= {})[k.slice(2)] = v;
+      el.addEventListener(k.slice(2), dispatch);
+    } else el.setAttribute(k, v === true ? '' : v);
   }
   for (const kid of kids.flat(Infinity)) {
-    if (kid == null || kid === false) continue;
-    el.append(kid instanceof Node ? kid : String(kid));
+    // Empty slots become comments so every element keeps its position between renders.
+    if (kid == null || kid === false || kid === '') el.append(document.createComment(''));
+    else el.append(kid instanceof Node ? kid : String(kid));
   }
+  if (value != null) el.value = value;
   return el;
+}
+
+/**
+ * Update the live DOM `from` to match a freshly built tree `to`, reusing nodes in
+ * place. Inputs keep what the user is typing (value, cursor, focus, keyboard) and
+ * <details> keep their open/closed state. Elements whose data-key differs are
+ * replaced instead, e.g. the answer box for a new prompt.
+ */
+export function morph(from, to) {
+  if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName
+    || (from.nodeType === 1 && from.getAttribute('data-key') !== to.getAttribute('data-key'))) {
+    from.replaceWith(to);
+    return;
+  }
+  if (from.nodeType !== 1) {
+    if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
+    return;
+  }
+  const keepOpen = from.tagName === 'DETAILS';
+  for (const { name } of [...from.attributes]) {
+    if (!to.hasAttribute(name) && !(keepOpen && name === 'open')) from.removeAttribute(name);
+  }
+  for (const { name, value } of [...to.attributes]) {
+    if (from.getAttribute(name) !== value && !(keepOpen && name === 'open')) from.setAttribute(name, value);
+  }
+  from._on = to._on;
+  for (const type of Object.keys(to._on || {})) from.addEventListener(type, dispatch);
+  const oldKids = [...from.childNodes];
+  const newKids = [...to.childNodes];
+  newKids.forEach((kid, i) => (i < oldKids.length ? morph(oldKids[i], kid) : from.append(kid)));
+  for (let i = newKids.length; i < oldKids.length; i++) oldKids[i].remove();
 }
 
 /**
@@ -107,7 +146,7 @@ export function setDeadline(inMs, totalMs) {
   total = totalMs || 0;
   tick();
 }
-function tick() {
+export function tick() {
   const left = deadline ? Math.max(0, deadline - performance.now()) : 0;
   for (const el of document.querySelectorAll('.timer')) {
     el.hidden = !deadline;

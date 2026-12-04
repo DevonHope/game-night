@@ -15,7 +15,7 @@ export function renderBoard(cards, { onTap, selected = -1, interactive = false }
     type: interactive && !c.revealed ? 'button' : null,
     onclick: interactive && !c.revealed ? () => onTap(i) : null,
   },
-    h('span', { class: 'tile-word' }, c.word),
+    h('span', { class: `tile-word${c.word.length > 11 ? ' xlong' : c.word.length > 8 ? ' long' : ''}` }, c.word),
     c.revealed && KIND_ICON[c.kind] && h('span', { class: 'tile-icon' }, KIND_ICON[c.kind]),
   )));
 }
@@ -33,7 +33,7 @@ export function teamColumns(teams, { myTeam } = {}) {
     h('h3', null, teams[t].name),
     h('ul', null, teams[t].members.map((m) => h('li', { class: m.connected ? '' : 'away' },
       h('span', { class: 'dot', style: { background: m.color } }),
-      m.name,
+      h('span', { class: 'name' }, m.name),
       m.captain && h('span', { class: 'badge' }, 'clue-giver'),
     ))),
     !teams[t].members.length && h('p', { class: 'muted' }, 'Nobody yet'),

@@ -161,7 +161,28 @@ async function heistRules() {
     assert.notEqual(g.winner, turn);
     room.clearTimer();
   }
-  console.log('✓ wordheist rules: even word split, 9/8/7/1 key, clue checks, hidden key, alarm');
+  // A crew with two words left can always win in one turn, whatever number the clue had.
+  for (const count of ['1', '2', 'inf']) {
+    const room = new Room('END', GAMES.wordheist, GAMES, { name: 'Admin' });
+    for (let i = 0; i < 4; i++) room.join(fakeWs(), `P${i}`);
+    room.startGame();
+    const g = room.game;
+    g.beginWords();
+    g.buildBoard();
+    const t = g.turn;
+    g.cards.filter((c) => c.kind === t).slice(2).forEach((c) => { c.revealed = true; });
+    const cap = room.player(g.captain[t]);
+    const guesser = room.players.find((p) => g.team[p.pid] === t && p !== cap);
+    assert.equal(g.giveClue(cap, { word: 'ZZYZX', count }), null);
+    const own = g.cards.map((c, i) => (c.kind === t && !c.revealed ? i : -1)).filter((i) => i >= 0);
+    g.guess(guesser, own[0]);
+    assert.equal(g.turn, t, 'turn must not end after the first correct guess');
+    g.guess(guesser, own[1]);
+    assert.equal(room.state, 'final');
+    assert.equal(g.winner, t);
+    room.clearTimer();
+  }
+  console.log('✓ wordheist rules: even word split, 9/8/7/1 key, clue checks, hidden key, alarm, win from 2 left');
 }
 
 (async () => {

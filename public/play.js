@@ -1,4 +1,4 @@
-import { h, connect, setDeadline, toast, withoutTiming, TEAM_LABEL } from '/common.js';
+import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
 
 const app = document.getElementById('app');
@@ -15,6 +15,9 @@ let lastKey = '';
 let lastMsg = null;
 let selected = -1; // Word Heist: tile picked but not yet confirmed
 let showQr = false;
+let passArmed = false; // Word Heist: "End our turn" needs a second tap
+let pendingWord = null; // Word Heist: word sent, waiting to see it accepted
+let focusKey = '';
 const drafts = {};
 
 const conn = connect({
@@ -172,18 +175,29 @@ function inviteBox(code) {
 
 function textForm(v) {
   const key = v.title;
-  const field = h('textarea', {
-    maxlength: v.max, rows: v.max > 40 ? 3 : 1, placeholder: v.placeholder || '', enterkeyhint: 'send', value: drafts[key] || '',
-  });
-  const counter = h('span', { class: 'counter' });
-  const update = () => { drafts[key] = field.value; counter.textContent = `${field.value.length}/${v.max}`; };
-  field.addEventListener('input', update);
-  const submit = () => { if (field.value.trim()) input(field.value); };
-  field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
-  update();
-  queueMicrotask(() => field.focus());
-  return h('form', { class: 'text-form', onsubmit: (e) => { e.preventDefault(); submit(); } },
-    field, counter, h('button', { class: 'btn primary big', type: 'submit' }, v.submit || 'Send'));
+  const draft = drafts[key] || '';
+  return h('form', {
+    class: 'text-form',
+    onsubmit: (e) => {
+      e.preventDefault();
+      const field = e.currentTarget.elements.answer;
+      if (field.value.trim()) input(field.value);
+    },
+  },
+    h('textarea', {
+      name: 'answer', 'data-key': key, 'data-autofocus': true, maxlength: v.max, rows: v.max > 40 ? 3 : 1,
+      placeholder: v.placeholder || '', enterkeyhint: 'send', value: draft,
+      oninput: (e) => {
+        const field = e.currentTarget;
+        drafts[key] = field.value;
+        field.form.querySelector('.counter').textContent = `${field.value.length}/${v.max}`;
+      },
+      onkeydown: (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); }
+      },
+    }),
+    h('span', { class: 'counter' }, `${draft.length}/${v.max}`),
+    h('button', { class: 'btn primary big', type: 'submit' }, v.submit || 'Send'));
 }
 
 // The shared part of the game that everyone sees.
@@ -324,21 +338,28 @@ const VIEWS = {
 
   words(v, m) {
     const left = v.quota - v.mine.length;
-    const field = h('input', { maxlength: v.max, placeholder: 'A word for the board', autocapitalize: 'characters', enterkeyhint: 'done', value: drafts.word || '' });
-    field.addEventListener('input', () => { drafts.word = field.value; });
-    const add = (e) => {
-      e.preventDefault();
-      if (!field.value.trim()) return;
-      input({ action: 'word', word: field.value });
-      drafts.word = '';
-    };
-    if (left > 0) queueMicrotask(() => field.focus());
     return [
       h('p', { class: 'kicker' }, `Board: ${v.total} of ${v.size} words`),
       h('div', { class: 'meter' }, h('div', { class: 'meter-fill', style: { width: `${(v.total / v.size) * 100}%` } })),
       h('h2', null, left > 0 ? `Add ${left} more word${left === 1 ? '' : 's'}` : 'Your words are in!'),
       h('p', { class: 'muted' }, 'Nouns work best. Nobody knows yet which crew each word will belong to.'),
-      left > 0 && h('form', { class: 'word-form', onsubmit: add }, field, h('button', { class: 'btn primary', type: 'submit' }, 'Add')),
+      left > 0 && h('form', {
+        class: 'word-form',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const field = e.currentTarget.elements.word;
+          if (!field.value.trim()) return;
+          pendingWord = field.value.toUpperCase().replace(/\s+/g, ' ').trim();
+          input({ action: 'word', word: field.value });
+          field.focus(); // keep the keyboard up for the next word
+        },
+      },
+        h('input', {
+          name: 'word', 'data-key': 'word', 'data-autofocus': true, maxlength: v.max, placeholder: 'A word for the board',
+          autocapitalize: 'characters', autocomplete: 'off', enterkeyhint: 'done', value: drafts.word || '',
+          oninput: (e) => { drafts.word = e.currentTarget.value; },
+        }),
+        h('button', { class: 'btn primary', type: 'submit' }, 'Add')),
       h('ul', { class: 'my-words' }, v.mine.map((w, i) => h('li', null, w,
         h('button', { class: 'x', 'aria-label': `Remove ${w}`, onclick: () => input({ action: 'remove', index: i }) }, '×')))),
       left > 0 && h('button', { class: 'btn ghost', onclick: () => input({ action: 'random' }) }, 'Fill the rest with random words'),
@@ -351,6 +372,8 @@ const VIEWS = {
     const t = v.turn;
     const mine = v.myTeam === t.team;
     if (!v.canGuess || (selected >= 0 && v.cards[selected]?.revealed)) selected = -1;
+    if (!v.canPass) passArmed = false;
+    if (!v.canClue) { drafts.clue = ''; drafts.count = ''; }
     let status;
     if (v.canClue) status = 'Your turn: give your crew a clue';
     else if (t.phase === 'clue') status = mine ? `Waiting for ${t.captain}'s clue…` : `${t.teamName} is thinking of a clue…`;
@@ -362,13 +385,14 @@ const VIEWS = {
       scorePills(v.remaining, t.team),
       h('p', { class: `turn-status${mine ? ' mine' : ''}` }, status),
       t.phase === 'guess' && h('p', { class: 'center' }, h('span', { class: 'clue' }, `${t.clue.word} · ${t.clue.count}`)),
-      v.canClue && clueForm(),
-      v.canGuess && selected >= 0 && h('div', { class: 'confirm-bar' },
-        h('span', null, 'Guess ', h('b', null, v.cards[selected].word), '?'),
-        h('button', { class: 'btn primary', onclick: () => { input({ action: 'guess', index: selected }); selected = -1; } }, 'Yes, guess it'),
-        h('button', { class: 'btn ghost', onclick: () => { selected = -1; rerender(); } }, 'Cancel')),
-      v.canGuess && selected < 0 && h('p', { class: 'muted center small' }, 'Tap a word to guess it.'),
-      v.canPass && h('button', { class: 'btn ghost', onclick: () => input({ action: 'pass' }) }, 'End our turn'),
+      v.canClue && clueForm(v),
+      // Same place and size whether or not a word is picked, so nothing jumps under a finger.
+      v.canGuess && h('div', { class: `guess-box${selected >= 0 ? ' picked' : ''}` },
+        selected >= 0
+          ? [h('span', { class: 'guess-q' }, 'Guess ', h('b', null, v.cards[selected].word), '?'),
+            h('button', { class: 'btn primary', onclick: confirmGuess }, 'Yes, guess it'),
+            h('button', { class: 'btn ghost', onclick: () => { selected = -1; rerender(); } }, 'Cancel')]
+          : [h('span', { class: 'guess-q' }, `Tap a word to guess it · ${t.guessesLeft} guess${t.guessesLeft === 1 ? '' : 'es'} left`)]),
       v.amCaptain && h('p', { class: 'muted small center' }, 'Tinted words are the secret key. Only clue-givers see it.'),
       v.captainOffline && h('button', { class: 'btn', onclick: () => input({ action: 'captain' }) }, 'Clue-giver is offline — take over'),
       h('details', { class: 'clue-log' }, h('summary', null, `Clues so far (${v.log.length})`),
@@ -377,6 +401,15 @@ const VIEWS = {
           h('span', null, c.guesses.map((g) => `${g.word}${g.kind === c.team ? ' ✓' : g.kind === 'alarm' ? ' 🚨' : ' ✗'}`).join(', ') || 'no guesses yet'),
         ))) : h('p', { class: 'muted' }, 'No clues yet.'),
         teamColumns(v.teams, { myTeam: v.myTeam })),
+      v.canPass && h('button', {
+        class: `btn small end-turn${passArmed ? ' armed' : ''}`,
+        onclick: () => {
+          if (passArmed) { passArmed = false; input({ action: 'pass' }); return; }
+          passArmed = true;
+          rerender();
+          setTimeout(() => { if (passArmed) { passArmed = false; rerender(); } }, 3000);
+        },
+      }, passArmed ? 'Tap again to end your turn' : 'End our turn'),
     ];
     return h('div', { class: 'heist' },
       h('div', { class: 'heist-board' }, renderBoard(v.cards, {
@@ -387,22 +420,32 @@ const VIEWS = {
   },
 };
 
-function clueForm() {
-  const word = h('input', { maxlength: 24, placeholder: 'One-word clue', autocapitalize: 'characters', value: drafts.clue || '' });
-  word.addEventListener('input', () => { drafts.clue = word.value; });
-  const count = h('select', { 'aria-label': 'How many words' },
-    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => h('option', { value: n }, n)),
-    h('option', { value: '0' }, '0'),
-    h('option', { value: 'inf' }, '∞'));
+function confirmGuess() {
+  if (selected < 0) return;
+  input({ action: 'guess', index: selected });
+  selected = -1;
+}
+
+function clueForm(v) {
+  // Keyed per clue, so a fresh turn starts empty; within a turn, updates never touch it.
+  const key = `clue-${v.log.length}`;
   return h('form', {
-    class: 'clue-form',
+    class: 'clue-form', 'data-key': key,
     onsubmit: (e) => {
       e.preventDefault();
-      if (!word.value.trim()) return;
-      input({ action: 'clue', word: word.value, count: count.value });
-      drafts.clue = '';
+      const { word, count } = e.currentTarget.elements;
+      if (word.value.trim()) input({ action: 'clue', word: word.value, count: count.value });
     },
-  }, word, count, h('button', { class: 'btn primary', type: 'submit' }, 'Give clue'));
+  },
+    h('input', {
+      name: 'word', 'data-autofocus': true, maxlength: 24, placeholder: 'One-word clue', autocapitalize: 'characters',
+      autocomplete: 'off', value: drafts.clue || '', oninput: (e) => { drafts.clue = e.currentTarget.value; },
+    }),
+    h('select', { name: 'count', 'aria-label': 'How many words', value: drafts.count || '1', onchange: (e) => { drafts.count = e.currentTarget.value; } },
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => h('option', { value: String(n) }, n)),
+      h('option', { value: '0' }, '0 (unlimited)'),
+      h('option', { value: 'inf' }, '∞ (unlimited)')),
+    h('button', { class: 'btn primary', type: 'submit' }, 'Give clue'));
 }
 
 const SKIP_LABEL = { prompt: 'Skip ▸', options: 'Skip ▸', reveal: 'Next ▸', words: 'Build board now ▸' };
@@ -423,9 +466,9 @@ function render(m) {
   document.body.style.setProperty('--accent', m.game.accent);
   const v = m.view;
   const showScores = m.state === 'playing' && m.scores.some((s) => s.score > 0);
-  app.replaceChildren(h('div', { class: `screen v-${v.type}` },
+  const next = h('div', { class: `screen v-${v.type}` },
     h('header', { class: 'topbar' },
-      h('span', { class: 'brand' }, `${m.game.emoji} ${m.game.name}`),
+      h('span', { class: 'brand' }, `${m.game.emoji} `, h('span', { class: 'brand-name' }, m.game.name)),
       h('span', { class: 'room' }, m.code),
       h('div', { class: 'timer', hidden: true }),
       h('span', { class: 'me', style: { '--c': m.me.color } }, m.me.name, m.me.score ? h('b', null, ` ${m.me.score}`) : null),
@@ -433,5 +476,28 @@ function render(m) {
     h('main', { class: 'content' }, (VIEWS[v.type] || (() => h('p', null, 'Hang tight…')))(v, m)),
     showScores && h('details', { class: 'scores' }, h('summary', null, 'Scores'), scoreboard(m.scores)),
     adminBar(m),
-  ));
+  );
+  const current = app.firstElementChild;
+  if (current?.classList.contains('screen') && !current.classList.contains('entry')) morph(current, next);
+  else app.replaceChildren(next);
+  tick();
+  afterRender(v);
+}
+
+function afterRender(v) {
+  // Clear the word box only once the server has accepted the word (a rejected one stays to edit).
+  if (pendingWord && v.type === 'words' && v.mine.includes(pendingWord)) {
+    const field = app.querySelector('input[name=word]');
+    if (field) field.value = '';
+    drafts.word = '';
+    pendingWord = null;
+  }
+  // Focus the input when a new question appears, never while someone is mid-typing.
+  const key = `${v.type}|${v.title || ''}|${v.canClue ? 'clue' : ''}`;
+  if (key !== focusKey) {
+    focusKey = key;
+    const target = app.querySelector('[data-autofocus]');
+    const active = document.activeElement;
+    if (target && (!active || active === document.body || !app.contains(active))) target.focus();
+  }
 }
