@@ -23,7 +23,7 @@
       <a class="mode-btn solo" href="#solo">
         <span class="mode-emoji">🧍</span>
         <span class="mode-name">Play solo</span>
-        <span class="mode-sub">Puzzles and arcade games, no sign-in</span>
+        <span class="mode-sub">Puzzles and arcade games, just for you</span>
       </a>
     </nav>
   </main>
@@ -31,7 +31,7 @@
   <section id="together" class="list-view" hidden>
     <div class="list-top">
       <a class="btn ghost small" href="#">← Back</a>
-      <nav class="account" id="account"></nav>
+      <nav class="account"></nav>
     </div>
     <h1 class="list-title">👥 Play together</h1>
     <p class="muted">Everyone in the room plays on their own phone. Start a room, share the link.</p>
@@ -48,10 +48,14 @@
   </section>
 
   <section id="solo" class="list-view" hidden>
-    <div class="list-top"><a class="btn ghost small" href="#">← Back</a></div>
+    <div class="list-top">
+      <a class="btn ghost small" href="#">← Back</a>
+      <nav class="account"></nav>
+    </div>
     <h1 class="list-title">🧍 Play solo</h1>
     <p class="muted">Single-player games. Your best scores stay on this device.</p>
     <div id="solo-games" class="game-grid"></div>
+    <p class="home-foot">Solo games need a sign-in.</p>
   </section>
 
   <template id="links-tpl">

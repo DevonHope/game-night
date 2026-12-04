@@ -29,9 +29,11 @@ const [{ games, solo, links }, { user }] = await Promise.all([
 ]);
 
 const loginUrl = (next) => `/auth/login?next=${encodeURIComponent(next)}`;
-document.getElementById('account').append(user
-  ? h('span', null, `Signed in as ${user.name} · `, h('a', { href: '/auth/logout' }, 'Sign out'))
-  : h('a', { class: 'btn small', href: loginUrl('/#together') }, 'Sign in to start games'));
+for (const [view, back] of [[views.together, '/#together'], [views.solo, '/#solo']]) {
+  view.querySelector('.account').append(user
+    ? h('span', null, `Signed in as ${user.name} · `, h('a', { href: '/auth/logout' }, 'Sign out'))
+    : h('a', { class: 'btn small', href: loginUrl(back) }, 'Sign in to play'));
+}
 
 const card = (href, accent, emoji, name, text, meta, button, primary = true) => h('a', { class: 'game-card', href, style: { '--accent': accent } },
   h('div', { class: 'game-emoji' }, emoji),
@@ -46,7 +48,8 @@ document.getElementById('games').append(...games.map((g) => {
     `${g.minPlayers}–${g.maxPlayers} players`, user ? 'Start a room' : 'Sign in to start');
 }));
 
-document.getElementById('solo-games').append(...solo.map((g) => card(g.url, g.accent, g.emoji, g.name, g.tagline, '1 player', 'Play')));
+document.getElementById('solo-games').append(...solo.map((g) => card(user ? g.url : loginUrl(g.url), g.accent, g.emoji, g.name, g.tagline,
+  '1 player', user ? 'Play' : 'Sign in to play')));
 
 // Games hosted elsewhere on this server (config/links.json) appear under both lists.
 if (links.length) {

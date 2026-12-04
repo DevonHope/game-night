@@ -104,6 +104,19 @@ const server = http.createServer(async (req, res) => {
       const svg = await QRCode.toString(text, { type: 'svg', margin: 1 });
       return respond(res, 200, TYPES['.svg'], svg, 'public, max-age=86400');
     }
+    // Solo games are for signed-in users, like starting a room. (Before the
+    // room-code redirect: "/solo" is four letters.)
+    if (p === '/solo' || p === '/solo/') {
+      res.writeHead(302, { Location: '/#solo' });
+      return res.end();
+    }
+    if (p.startsWith('/solo/') && !auth.userFrom(req)) {
+      // Page addresses go to the sign-in page; script/style files just get a 401.
+      const ext = path.extname(p);
+      if (ext && ext !== '.html') return respond(res, 401, 'text/plain', 'Sign in first', 'no-store');
+      res.writeHead(302, { Location: `/auth/login?next=${encodeURIComponent(p + url.search)}`, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
     // games.example.com/ABCD -> join room ABCD
     const m = p.match(/^\/([A-Za-z]{4})\/?$/);
     if (m) {

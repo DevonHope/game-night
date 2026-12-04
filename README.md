@@ -20,7 +20,7 @@ Team games colour each player's name with their team colour (`colorFor` in the g
 
 The home page is two buttons: **Play together** (`/#together`: the room games, the room-code box and sign-in) and **Play solo** (`/#solo`). Games listed in `config/links.json` appear under both lists.
 
-**Play solo** (no sign-in, static pages in `public/solo/<id>/`, listed from `games/solo.js`; bests in localStorage):
+**Play solo** (sign-in required, like starting a room: `server.js` redirects signed-out visitors of `/solo/*` to Authelia; static pages in `public/solo/<id>/`, listed from `games/solo.js`; bests in localStorage):
 
 | Game | What it is |
 |---|---|

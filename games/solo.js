@@ -1,5 +1,6 @@
 'use strict';
 // Single-player games: static pages under public/solo/<id>/, listed in "Play solo".
+// server.js only serves them to signed-in users.
 const fs = require('fs');
 const path = require('path');
 
