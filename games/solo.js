@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SOLO = [
-  { id: 'transit', name: 'Night Transit', emoji: '🚇', accent: '#36e2ff', tagline: 'Draw metro lines across a growing city and keep the passengers moving.' },
+  { id: 'transit', name: 'Transit Lines', emoji: '🚇', accent: '#8eb4ec', tagline: 'Draw metro lines across a growing city and keep the passengers moving.' },
   { id: 'mines', name: 'Mines', emoji: '💣', accent: '#ffb703', tagline: 'Clear the field using the numbers. One wrong tap and it\'s over.' },
   { id: 'sudoku', name: 'Sudoku', emoji: '🔢', accent: '#4cc9f0', tagline: 'Fill the grid so every row, column and box has 1 to 9.' },
   { id: 'snake', name: 'Snake', emoji: '🐍', accent: '#3ddc97', tagline: 'Eat, grow, and don\'t bite yourself. It only gets faster.' },

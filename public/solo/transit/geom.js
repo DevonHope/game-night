@@ -1,4 +1,4 @@
-// Night Transit: small geometry helpers (world units, plain {x, y} points).
+// Transit Lines: small geometry helpers (world units, plain {x, y} points).
 
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 

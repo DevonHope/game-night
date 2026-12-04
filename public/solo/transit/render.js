@@ -1,16 +1,18 @@
-// Night Transit: canvas drawing. Everything is drawn in world units under one transform.
+// Transit Lines: canvas drawing (daytime, soft pastels). Everything is drawn in world units under one transform.
 import { metroLegs, sampleAt } from './geom.js';
 import { STATION_R, LINE_W, STATION_CAP, INTERCHANGE_CAP, BASE_CAP, CARRIAGE_CAP } from './sim.js';
 
-const BG_OUT = '#04050d';
-const BG_CITY = '#090b1c';
-const RIVER = '#0a2234';
-const RIVER_MID = '#0d2c42';
-const BANK = '#2b8db3';
-const STATION_FILL = '#0b0d22';
-const STATION_EDGE = '#eef1ff';
-const RIDER = '#dfe4ff';
-const ALARM = '#ff3d6e';
+const BG_OUT = '#ebe4d6';      // beyond the open map
+const BG_CITY = '#f8f4ec';     // cream paper
+const RIVER = '#cfe5f0';
+const RIVER_MID = '#c3ddec';
+const BANK = '#a9cfe2';
+const STATION_FILL = '#ffffff';
+const STATION_EDGE = '#4b5064';
+const INK_SOFT = 'rgba(75,80,100,';  // + alpha + ')'
+const RIDER = '#5d6276';
+const ALARM = '#e5808a';       // soft coral, still reads as a warning
+const ARM = 'rgba(142,180,236,0.85)';
 
 // ---------- shapes ----------
 export function addShape(ctx, shape, x, y, r) {
@@ -69,17 +71,18 @@ function city(g) {
     const x0 = Math.random() * g.W, dir = Math.random() < 0.5 ? 1 : -1;
     avenues.push([x0, 0, x0 + dir * g.H, g.H]);
   }
-  const warm = [], cool = [];
-  const n = Math.round(g.W * g.H / 2600);
+  // small peach rooftops and mint park patches
+  const roofs = [], parks = [];
+  const n = Math.round(g.W * g.H / 5200);
   for (let i = 0; i < n; i++) {
     const x = Math.random() * g.W, y = Math.random() * g.H;
-    const s = 1.2 + Math.random() * 2.2;
-    (Math.random() < 0.62 ? warm : cool).push([x, y, s]);
+    const s = 3 + Math.random() * 5;
+    (Math.random() < 0.7 ? roofs : parks).push([x, y, s]);
   }
   const river = new Path2D();
   g.river.poly.forEach((p, i) => (i ? river.lineTo(p.x, p.y) : river.moveTo(p.x, p.y)));
   river.closePath();
-  c = { streets, avenues, warm, cool, river };
+  c = { streets, avenues, roofs, parks, river };
   cityCache.set(g, c);
   return c;
 }
@@ -101,14 +104,11 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r); ctx.closePath();
 }
 
-function drawNeon(ctx, pts, color, w, alpha = 1) {
+// A pastel line on a thin white edge (keeps lines apart where they cross).
+function drawLine(ctx, pts, color, w, alpha = 1) {
   polyline(ctx, pts);
-  ctx.strokeStyle = color;
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.2 * alpha; ctx.lineWidth = w * 2.8; ctx.stroke();
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = alpha; ctx.lineWidth = w; ctx.stroke();
-  ctx.globalAlpha = 0.45 * alpha; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = w * 0.26; ctx.stroke();
+  ctx.globalAlpha = 0.9 * alpha; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = w * 1.45; ctx.stroke();
+  ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
   ctx.globalAlpha = 1;
 }
 
@@ -137,12 +137,12 @@ export function render(ctx, g, view, ui, now) {
 
   // city
   ctx.fillStyle = BG_CITY; ctx.fillRect(0, 0, g.W, g.H);
-  ctx.strokeStyle = 'rgba(120,140,255,0.055)'; ctx.lineWidth = Math.max(1.2, px); strokeSegs(ctx, C.streets);
-  ctx.strokeStyle = 'rgba(140,120,255,0.09)'; ctx.lineWidth = Math.max(3, 2 * px); strokeSegs(ctx, C.avenues);
-  ctx.fillStyle = 'rgba(255,196,110,0.22)';
-  ctx.beginPath(); for (const [x, y, s] of C.warm) ctx.rect(x, y, s, s); ctx.fill();
-  ctx.fillStyle = 'rgba(110,210,255,0.18)';
-  ctx.beginPath(); for (const [x, y, s] of C.cool) ctx.rect(x, y, s, s); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,135,110,0.10)'; ctx.lineWidth = Math.max(1.2, px); strokeSegs(ctx, C.streets);
+  ctx.strokeStyle = 'rgba(150,135,110,0.17)'; ctx.lineWidth = Math.max(3, 2 * px); strokeSegs(ctx, C.avenues);
+  ctx.fillStyle = 'rgba(244,196,168,0.32)';
+  ctx.beginPath(); for (const [x, y, s] of C.roofs) ctx.rect(x, y, s, s); ctx.fill();
+  ctx.fillStyle = 'rgba(168,214,186,0.38)';
+  ctx.beginPath(); for (const [x, y, s] of C.parks) ctx.rect(x, y, s * 1.6, s * 1.6); ctx.fill();
 
   // river
   ctx.fillStyle = RIVER; ctx.fill(C.river);
@@ -161,7 +161,7 @@ export function render(ctx, g, view, ui, now) {
       ctx.strokeStyle = L.color; ctx.globalAlpha = 0.2 + 0.12 * Math.sin(now * 6);
       ctx.lineWidth = LINE_W * 3.4; ctx.stroke(); ctx.globalAlpha = 1;
     }
-    drawNeon(ctx, L.path.pts, L.color, LINE_W);
+    drawLine(ctx, L.path.pts, L.color, LINE_W);
   }
   // drag preview
   let preview = null;
@@ -171,10 +171,10 @@ export function render(ctx, g, view, ui, now) {
     const st = g.byId.get(drag.sid);
     ctx.save();
     ctx.setLineDash([LINE_W * 1.2, LINE_W]); ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = pulling.ok ? pulling.color : '#ff5d5d'; ctx.lineWidth = LINE_W * 0.6;
+    ctx.strokeStyle = pulling.ok ? pulling.color : ALARM; ctx.lineWidth = LINE_W * 0.6;
     ctx.beginPath(); ctx.moveTo(st.x, st.y); ctx.lineTo(drag.cur.x, drag.cur.y); ctx.stroke();
     ctx.restore();
-    if (preview && preview.pts.length > 1) drawNeon(ctx, preview.pts, preview.color, LINE_W, 0.9);
+    if (preview && preview.pts.length > 1) drawLine(ctx, preview.pts, preview.color, LINE_W, 0.9);
   } else if (drag && drag.mode !== 'pull' && drag.list && drag.list.length) {
     if (drag.mode === 'insert') {
       const L = g.lineById(drag.lineId);
@@ -190,7 +190,7 @@ export function render(ctx, g, view, ui, now) {
     } else {
       preview = { pts: listPoints(g, drag.list, drag.loop, drag.loop ? null : drag.cur), color: drag.color };
     }
-    if (preview.pts.length > 1) drawNeon(ctx, preview.pts, preview.color, LINE_W, 0.9);
+    if (preview.pts.length > 1) drawLine(ctx, preview.pts, preview.color, LINE_W, 0.9);
   }
 
   // tunnels: inside the river every line turns into a dashed underpass
@@ -242,11 +242,11 @@ export function render(ctx, g, view, ui, now) {
       ctx.beginPath(); ctx.arc(s.x, s.y, r + age * 45, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
     }
     if (ui.hoverStation === s.id || (drag && drag.hover === s.id)) {
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillStyle = INK_SOFT + '0.08)';
       ctx.beginPath(); ctx.arc(s.x, s.y, STATION_R * 2.1, 0, Math.PI * 2); ctx.fill();
     }
     if (ui.armInterchange && !s.interchange) {
-      ctx.strokeStyle = 'rgba(54,226,255,0.55)'; ctx.lineWidth = 2.5 * px + 1;
+      ctx.strokeStyle = ARM; ctx.lineWidth = 2.5 * px + 1;
       ctx.beginPath(); ctx.arc(s.x, s.y, STATION_R * (1.9 + 0.2 * pulse), 0, Math.PI * 2); ctx.stroke();
     }
     if (s.interchange) {
@@ -259,7 +259,7 @@ export function render(ctx, g, view, ui, now) {
     ctx.strokeStyle = STATION_EDGE; ctx.lineWidth = 3.4; ctx.stroke();
     if (pulling && drag.sid === s.id) {
       const m = STATION_R * 0.55;
-      ctx.strokeStyle = pulling.ok ? pulling.color : '#ff5d5d'; ctx.lineWidth = 3.2;
+      ctx.strokeStyle = pulling.ok ? pulling.color : ALARM; ctx.lineWidth = 3.2;
       ctx.beginPath(); ctx.moveTo(s.x - m, s.y - m); ctx.lineTo(s.x + m, s.y + m);
       ctx.moveTo(s.x + m, s.y - m); ctx.lineTo(s.x - m, s.y + m); ctx.stroke();
     }
@@ -267,13 +267,13 @@ export function render(ctx, g, view, ui, now) {
     if (s.crowd > 0 || g.lost === s.id) {
       const rr = STATION_R * (s.interchange ? 2.35 : 1.95);
       ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(255,61,110,0.18)';
+      ctx.strokeStyle = 'rgba(229,128,138,0.22)';
       ctx.beginPath(); ctx.arc(s.x, s.y, rr, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = ALARM;
       if (s.crowd > 0.5 || g.lost === s.id) {
-        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + 0.35 * pulse; ctx.lineWidth = 12;
+        ctx.globalAlpha = 0.18 + 0.22 * pulse; ctx.lineWidth = 12;
         ctx.beginPath(); ctx.arc(s.x, s.y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.crowd); ctx.stroke();
-        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.lineWidth = 5;
+        ctx.globalAlpha = 1; ctx.lineWidth = 5;
       }
       ctx.beginPath(); ctx.arc(s.x, s.y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.crowd); ctx.stroke();
     }
@@ -301,7 +301,7 @@ export function render(ctx, g, view, ui, now) {
   // delivery pops
   for (const f of g.fx) {
     const a = (g.t - f.t) / 0.8;
-    ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, 0.7 * (1 - a)); ctx.lineWidth = 2;
+    ctx.strokeStyle = STATION_EDGE; ctx.globalAlpha = Math.max(0, 0.45 * (1 - a)); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(f.x, f.y, STATION_R + 4 + a * 22, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -314,10 +314,10 @@ export function render(ctx, g, view, ui, now) {
     ctx.globalAlpha = 1;
   }
 
-  // soft vignette in screen space
+  // faint warm vignette in screen space
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.hypot(cw, ch) * 0.62);
-  vg.addColorStop(0, 'rgba(4,5,13,0)'); vg.addColorStop(1, 'rgba(4,5,13,0.55)');
+  const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.4, cw / 2, ch / 2, Math.hypot(cw, ch) * 0.62);
+  vg.addColorStop(0, 'rgba(150,125,90,0)'); vg.addColorStop(1, 'rgba(150,125,90,0.10)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, cw, ch);
 }
 
@@ -342,19 +342,17 @@ function drawTrain(ctx, g, tr) {
     ctx.save();
     ctx.translate(p.x, p.y); ctx.rotate(p.ang);
     const l = c === 0 ? len : len - 4;
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.28; ctx.fillStyle = L.color;
-    ctx.beginPath(); roundRect(ctx, -l / 2 - 4, -w / 2 - 4, l + 8, w + 8, 7); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    ctx.fillStyle = L.color;
     ctx.beginPath(); roundRect(ctx, -l / 2, -w / 2, l, w, 3.5); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1.2; ctx.stroke();
-    // riders on board, drawn dark on the bright body
+    ctx.strokeStyle = INK_SOFT + '0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+    // riders on board, drawn in soft charcoal on the pastel body
     const seats = c === 0 ? BASE_CAP : CARRIAGE_CAP, cols = seats / 2;
     ctx.beginPath();
     for (let k = 0; k < seats && seat < tr.cargo.length; k++, seat++) {
       const col = k % cols, row = Math.floor(k / cols);
       addShape(ctx, tr.cargo[seat], -l / 2 + (l / cols) * (col + 0.5), (row ? 1 : -1) * 2.8, 2.3);
     }
-    ctx.fillStyle = '#080a1a'; ctx.fill();
+    ctx.fillStyle = STATION_EDGE; ctx.fill();
     ctx.restore();
   }
 }

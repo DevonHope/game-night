@@ -1,12 +1,13 @@
-// Night Transit: the simulation. No DOM here; game.js drives it with step(dt).
+// Transit Lines: the simulation. No DOM here; game.js drives it with step(dt).
 import {
   dist, metroLegs, offsetPolyline, measure, sampleAt, projectOnPath, countCrossings, distToPolyline, makeRiver,
 } from './geom.js';
 
 export const COMMON = ['circle', 'triangle', 'square'];
 export const RARE = ['star', 'diamond', 'cross', 'pentagon'];
-export const LINE_COLORS = ['#ff2fd0', '#20e4ff', '#b6ff2a', '#ffb21e', '#a070ff', '#ff4b55', '#3d82ff'];
-export const LINE_NAMES = ['Magenta', 'Cyan', 'Lime', 'Amber', 'Violet', 'Red', 'Blue'];
+// Soft pastels, most distinct first (the first lines drawn are the ones that sit side by side most).
+export const LINE_COLORS = ['#f19cb4', '#8eb4ec', '#86cfa6', '#f4ad85', '#bba3e6', '#e3c562', '#7fcbd3'];
+export const LINE_NAMES = ['Rose', 'Sky', 'Mint', 'Peach', 'Lavender', 'Butter', 'Aqua'];
 export const MAX_LINES = LINE_COLORS.length;
 export const WEEK = 70;                 // seconds of game time per week
 export const DAY = WEEK / 7;
@@ -55,7 +56,7 @@ export class Game {
     this.rareUsed = new Set();
     this.version = 0; // bumps whenever the network or resources change (UI refresh hint)
     for (const shape of shuffle(COMMON.slice())) this.spawnStation(shape, 1.35);
-    for (const s of this.stations) s.born = -5; // already standing when the night starts
+    for (const s of this.stations) s.born = -5; // already standing when the day starts
   }
 
   get speed() { return 62 * (1 + 0.15 * this.expressLevel); }

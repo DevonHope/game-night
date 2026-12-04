@@ -1,7 +1,7 @@
-// Night Transit: page wiring (input, HUD, overlays, main loop). The rules live in sim.js.
+// Transit Lines: page wiring (input, HUD, overlays, main loop). The rules live in sim.js.
 import { Game, STATION_R, LINE_COLORS, LINE_NAMES, UPGRADES, WEEK, BASE_CAP, CARRIAGE_CAP } from './sim.js';
 import { render } from './render.js';
-import { dist, distToPolyline } from './geom.js';
+import { dist, distToPolyline, sampleAt } from './geom.js';
 
 const BEST_KEY = 'gn.solo.transit.best';
 const STEP = 1 / 60;
@@ -164,7 +164,7 @@ function gameOver() {
   const prev = best;
   saveBest();
   const s = game.byId.get(game.lost);
-  el.overTitle.textContent = 'The night is over';
+  el.overTitle.textContent = 'Service suspended';
   el.overText.textContent = `A ${s ? s.shape : ''} station overflowed in week ${game.week + 1}. Your network carried ${game.score} rider${game.score === 1 ? '' : 's'}.`;
   el.overScore.textContent = game.score;
   el.overBest.textContent = best;
@@ -421,18 +421,34 @@ function withoutStation(L, sid) {
   return { list, loop: L.loop && list.length >= 3, gone: false };
 }
 
+// Directions in which line L's drawn track leaves station sid (one per neighbour).
+function leavingAngles(L, sid) {
+  const P = L.path, st = game.byId.get(sid);
+  const at = P.stationDist[L.stations.indexOf(sid)], step = STATION_R * 3;
+  const out = [];
+  for (const d of [at - step, at + step]) {
+    if (!L.loop && (d < 0 || d > P.len)) continue;
+    const p = sampleAt(P, L.loop ? ((d % P.len) + P.len) % P.len : d);
+    if (Math.hypot(p.x - st.x, p.y - st.y) > 1) out.push(Math.atan2(p.y - st.y, p.x - st.x));
+  }
+  return out;
+}
+
 function updateDetach(d, w) {
   const st = game.byId.get(d.sid);
   if (d.list.length !== d.startLen || d.loop) { d.detach = null; return; } // it became a new line / extension
   const r = dist(st, w);
   if (r < detachBack()) { d.detach = null; return; }
   if (d.detach || r < detachOut()) return;
-  // Which line: the one through this station whose track is nearest where the finger left it.
+  // Which line: the one whose track leaves this station closest in angle to the pull.
+  const pull = Math.atan2(w.y - st.y, w.x - st.x);
   let best = null, bd = Infinity;
   for (const L of game.lines) {
     if (!L.idx.has(d.sid)) continue;
-    const dd = distToPolyline(L.path.pts, w.x, w.y);
-    if (dd < bd) { bd = dd; best = L; }
+    for (const a of leavingAngles(L, d.sid)) {
+      const diff = Math.abs(Math.atan2(Math.sin(a - pull), Math.cos(a - pull)));
+      if (diff < bd) { bd = diff; best = L; }
+    }
   }
   if (!best) return;
   const next = withoutStation(best, d.sid);
@@ -566,7 +582,7 @@ const hook = {
       linesTotal: game.linesTotal, tunnelsTotal: game.tunnelsTotal, tunnelsUsed: game.tunnelsUsed(),
       pool: { ...game.pool }, offers: game.offers && game.offers.slice(),
       stations: game.stations.map((s) => ({ id: s.id, shape: s.shape, x: s.x, y: s.y, client: toClient(s.x, s.y), waiting: s.waiting.length, crowd: s.crowd })),
-      lines: game.lines.map((L) => ({ id: L.id, stations: L.stations.slice(), loop: L.loop, tunnels: L.tunnels, trains: L.trains.length, handles: L.handles.map((h) => ({ end: h.end, client: toClient(h.x, h.y) })) })),
+      lines: game.lines.map((L) => ({ id: L.id, stations: L.stations.slice(), loop: L.loop, tunnels: L.tunnels, trains: L.trains.length, handles: L.handles.map((h) => ({ end: h.end, client: toClient(h.x, h.y) })), leaving: Object.fromEntries(L.stations.map((sid) => [sid, leavingAngles(L, sid)])) })),
       trains: game.trains.map((t) => ({ line: t.line.id, cargo: t.cargo.length, state: t.state, client: toClient(t.x, t.y) })),
       river: game.river.pts.filter((_, i) => i % 8 === 0).map((p) => toClient(p.x, p.y)),
     };

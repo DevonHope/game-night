@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#06071a">
-  <title>Night Transit · Game Night</title>
+  <meta name="theme-color" content="#fdfbf6">
+  <title>Transit Lines · Game Night</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/solo/transit/game.css">
@@ -14,7 +14,7 @@
   <div class="nt-app">
     <header class="nt-bar">
       <a class="nt-back" href="/#solo">← Game Night</a>
-      <h1 class="nt-title">Night Transit</h1>
+      <h1 class="nt-title">Transit Lines</h1>
       <div class="nt-stats">
         <span class="nt-stat" title="Riders delivered"><span class="nt-lbl">Riders</span> <b id="score">0</b></span>
         <span class="nt-stat"><span class="nt-lbl">Best</span> <b id="best">0</b></span>
@@ -45,15 +45,15 @@
       <div class="nt-overlay" id="howto">
         <div class="nt-panel">
           <p class="nt-kicker">Game Night · solo</p>
-          <h2 class="nt-h">Night Transit</h2>
-          <p class="muted">The city never sleeps. Wire up its stations before the platforms overflow.</p>
+          <h2 class="nt-h">Transit Lines</h2>
+          <p class="muted">Rush hour is coming. Wire up the stations before the platforms overflow.</p>
           <ul class="nt-rules">
             <li><b>Drag</b> from a station through others to lay a line. Every line gets a train.</li>
             <li>Each rider shows the <b>shape</b> of the station they want. They change trains where lines meet.</li>
             <li>Drag a line's <b>end tab</b> to extend it. Drag the middle of a line onto a station to add a stop. Close a line on its first station to make a loop.</li>
             <li>To take a station <b>off a line</b>, press it and pull away into open space, then let go. Slide back onto the station to change your mind.</li>
             <li>Crossing the <b>river</b> takes a tunnel. Tap a colour at the bottom to add trains or remove a line.</li>
-            <li>More than 6 riders waiting fills a red ring. If it closes, the night is over.</li>
+            <li>More than 6 riders waiting fills a red ring. If it closes, service is suspended and the game ends.</li>
             <li>Every week you pick an upgrade.</li>
           </ul>
           <p class="muted nt-best-line">Best so far: <b id="howBest">0</b></p>
@@ -72,7 +72,7 @@
       <div class="nt-overlay" id="over" hidden>
         <div class="nt-panel">
           <p class="nt-kicker nt-alarm">Gridlock</p>
-          <h2 class="nt-h" id="overTitle">The night is over</h2>
+          <h2 class="nt-h" id="overTitle">Service suspended</h2>
           <p class="muted" id="overText"></p>
           <div class="nt-final">
             <div><span class="nt-lbl">Riders</span><b id="overScore">0</b></div>

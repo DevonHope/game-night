@@ -24,7 +24,7 @@ The home page is two buttons: **Play together** (`/#together`: the room games, t
 
 | Game | What it is |
 |---|---|
-| 🚇 Night Transit | Draw metro lines across a growing city and keep passengers moving (original game in the transit-builder genre). |
+| 🚇 Transit Lines | Draw metro lines across a growing city and keep passengers moving (original game in the transit-builder genre; daytime map, pastel lines). |
 | 💣 Mines | Clear the field from the number clues. |
 | 🔢 Sudoku | Generated puzzles with unique solutions. |
 | 🐍 Snake | Walls or wrap mode; keyboard, swipe or on-screen D-pad. |
