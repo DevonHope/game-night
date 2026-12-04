@@ -149,7 +149,9 @@ export function render(ctx, g, view, ui, now) {
   polyline(ctx, g.river.pts); ctx.strokeStyle = RIVER_MID; ctx.lineWidth = g.river.half; ctx.stroke();
 
   const drag = ui.drag;
-  const editing = drag && drag.lineId !== undefined && drag.lineId !== null ? drag.lineId : -1;
+  const pulling = drag && drag.detach ? drag.detach : null; // a station being pulled off a line
+  const editing = pulling ? pulling.lineId
+    : drag && drag.lineId !== undefined && drag.lineId !== null ? drag.lineId : -1;
 
   // lines
   for (const L of g.lines) {
@@ -163,7 +165,17 @@ export function render(ctx, g, view, ui, now) {
   }
   // drag preview
   let preview = null;
-  if (drag && drag.list && drag.list.length) {
+  if (pulling) {
+    // the line as it will be without the station, plus a loose strand to the finger
+    if (!pulling.gone) preview = { pts: listPoints(g, pulling.list, pulling.loop, null), color: pulling.color };
+    const st = g.byId.get(drag.sid);
+    ctx.save();
+    ctx.setLineDash([LINE_W * 1.2, LINE_W]); ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = pulling.ok ? pulling.color : '#ff5d5d'; ctx.lineWidth = LINE_W * 0.6;
+    ctx.beginPath(); ctx.moveTo(st.x, st.y); ctx.lineTo(drag.cur.x, drag.cur.y); ctx.stroke();
+    ctx.restore();
+    if (preview && preview.pts.length > 1) drawNeon(ctx, preview.pts, preview.color, LINE_W, 0.9);
+  } else if (drag && drag.mode !== 'pull' && drag.list && drag.list.length) {
     if (drag.mode === 'insert') {
       const L = g.lineById(drag.lineId);
       const k = L.stations.length, n = k - 1 + (L.loop ? 1 : 0);
@@ -245,6 +257,12 @@ export function render(ctx, g, view, ui, now) {
     ctx.beginPath(); addShape(ctx, s.shape, s.x, s.y, r);
     ctx.fillStyle = STATION_FILL; ctx.fill();
     ctx.strokeStyle = STATION_EDGE; ctx.lineWidth = 3.4; ctx.stroke();
+    if (pulling && drag.sid === s.id) {
+      const m = STATION_R * 0.55;
+      ctx.strokeStyle = pulling.ok ? pulling.color : '#ff5d5d'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(s.x - m, s.y - m); ctx.lineTo(s.x + m, s.y + m);
+      ctx.moveTo(s.x + m, s.y - m); ctx.lineTo(s.x - m, s.y + m); ctx.stroke();
+    }
 
     if (s.crowd > 0 || g.lost === s.id) {
       const rr = STATION_R * (s.interchange ? 2.35 : 1.95);

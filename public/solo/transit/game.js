@@ -365,12 +365,15 @@ cv.addEventListener('pointerdown', (e) => {
   if (h) drag = startExtend(h.L, h.end);
   else if (s) {
     const slot = game.freeSlot();
+    const onLines = game.lines.filter((l) => l.idx.has(s.id));
+    const endOf = game.lines.find((l) => !l.loop && (l.stations[0] === s.id || l.stations[l.stations.length - 1] === s.id));
     if (slot >= 0) drag = { mode: 'new', lineId: null, list: [s.id], loop: false, color: LINE_COLORS[slot] };
-    else {
-      const L = game.lines.find((l) => !l.loop && (l.stations[0] === s.id || l.stations[l.stations.length - 1] === s.id));
-      if (L) drag = startExtend(L, L.stations[0] === s.id ? 'head' : 'tail');
-      else toast('All lines are in use. Drag a line’s end tab to extend it, or remove a line.');
-    }
+    else if (endOf) drag = startExtend(endOf, endOf.stations[0] === s.id ? 'head' : 'tail');
+    else if (onLines.length) drag = { mode: 'pull', lineId: null, list: [s.id], loop: false, color: null };
+    else toast('All lines are in use. Drag a line’s end tab to extend it, or remove a line.');
+    // Dragging away from a station that's on a line (without reaching another
+    // station) pulls that line off it.
+    if (drag && onLines.length) { drag.sid = s.id; drag.startLen = drag.list.length; drag.detach = null; }
   } else {
     const seg = segmentAt(w);
     if (seg) drag = { mode: 'insert', lineId: seg.L.id, seg: seg.j, list: seg.L.stations.slice(), hover: null, color: seg.L.color };
@@ -404,9 +407,39 @@ cv.addEventListener('pointermove', (e) => {
     d.cur = p;
     visit(d, p);
   }
-  if (ui.drag === d) d.cur = w;
+  if (ui.drag === d) { d.cur = w; if (d.sid !== undefined) updateDetach(d, w); }
   dirty = true;
 });
+
+const detachOut = () => Math.max(STATION_R * 2.4, pxw(34)); // pull this far to take the station off
+const detachBack = () => Math.max(STATION_R * 1.4, pxw(20)); // come back this close to cancel
+
+// The line left after taking station sid off it (null = the line goes away).
+function withoutStation(L, sid) {
+  const list = L.stations.filter((id) => id !== sid);
+  if (list.length < 2) return { list, loop: false, gone: true };
+  return { list, loop: L.loop && list.length >= 3, gone: false };
+}
+
+function updateDetach(d, w) {
+  const st = game.byId.get(d.sid);
+  if (d.list.length !== d.startLen || d.loop) { d.detach = null; return; } // it became a new line / extension
+  const r = dist(st, w);
+  if (r < detachBack()) { d.detach = null; return; }
+  if (d.detach || r < detachOut()) return;
+  // Which line: the one through this station whose track is nearest where the finger left it.
+  let best = null, bd = Infinity;
+  for (const L of game.lines) {
+    if (!L.idx.has(d.sid)) continue;
+    const dd = distToPolyline(L.path.pts, w.x, w.y);
+    if (dd < bd) { bd = dd; best = L; }
+  }
+  if (!best) return;
+  const next = withoutStation(best, d.sid);
+  const ok = next.gone || game.fitsTunnels(next.list, next.loop, best.id);
+  d.detach = { lineId: best.id, color: best.color, ...next, ok };
+  if (!ok) noTunnel();
+}
 
 function visit(d, p) {
   const s = stationAt(p, Math.max(STATION_R * 1.5, pxw(18)));
@@ -418,7 +451,7 @@ function visit(d, p) {
     else { d.hover = null; noTunnel(); }
     return;
   }
-  if (!s) return;
+  if (d.mode === 'pull' || !s) return;
   const list = d.list, last = list[list.length - 1];
   const except = d.mode === 'extend' ? d.lineId : -1;
   if (s.id === last) return;
@@ -440,6 +473,16 @@ function finishDrag(cancel = false) {
   cv.classList.remove('grab');
   dirty = true;
   if (!d || cancel || !game) return;
+  if (d.detach) {
+    const L = game.lineById(d.detach.lineId);
+    const st = game.byId.get(d.sid);
+    if (L && d.detach.ok) {
+      if (d.detach.gone) { game.removeLine(L); toast(`${L.name} line removed.`); }
+      else { game.updateLine(L, d.detach.list, d.detach.loop); toast(`Station taken off the ${L.name} line.`); }
+    }
+    refreshPalette(true);
+    return;
+  }
   if (d.mode === 'new') {
     if (d.list.length >= 2) game.createLine(d.list, d.loop);
   } else if (d.mode === 'extend') {
