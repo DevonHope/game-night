@@ -72,7 +72,7 @@ label { display: grid; gap: .3em; font-weight: 700; color: var(--muted); font-si
 .hero h1 { font-size: clamp(2.4rem, 6vw, 4rem); font-weight: 900; }
 .hero p { color: var(--muted); font-size: 1.15rem; max-width: 40ch; margin: 0 auto; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem 1.4rem; }
-.join-card { max-width: 640px; margin: 1.2rem auto 2.4rem; }
+.join-card { max-width: 640px; margin: 0 0 1.6rem; }
 .join-form { display: grid; grid-template-columns: 1fr auto; gap: .8rem; align-items: end; }
 .join-form input[name=code] { text-transform: uppercase; letter-spacing: .25em; font-weight: 900; }
 .join-form.stacked { grid-template-columns: 1fr; }
@@ -384,7 +384,23 @@ button.tile:active { transform: translateY(2px); box-shadow: none; }
 .dots-board .box { display: grid; place-items: center; font-weight: 900; font-size: clamp(.8rem, 3vw, 1.4rem); border-radius: 6px; margin: 3px; }
 .dots-board .box.taken { background: color-mix(in srgb, var(--c) 45%, transparent); color: #fff; animation: boxPop .3s ease; }
 @keyframes boxPop { from { transform: scale(.6); opacity: 0; } }
-.home-section { margin-top: 2.4rem; }
-.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem 1rem; margin-bottom: .8rem; }
-.section-head .section-title { margin: 0; color: var(--text); font-size: 1.5rem; }
-.section-head p { margin: 0; }
+
+/* ---------- home: two big buttons, then a list per mode ---------- */
+.mode-pick { min-height: calc(100dvh - 5rem); display: flex; flex-direction: column; justify-content: center; }
+.mode-buttons { display: grid; gap: 1.2rem; width: min(100%, 880px); margin: 1rem auto 2rem; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .mode-buttons { grid-template-columns: 1fr 1fr; } }
+.mode-btn { --c: var(--accent); display: grid; justify-items: center; gap: .3rem; text-align: center; text-decoration: none; color: var(--text);
+  padding: clamp(1.6rem, 5vw, 3rem) 1.2rem; border-radius: 28px; border: 2px solid var(--c);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 30%, var(--panel)), var(--panel));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35); transition: transform .15s ease, box-shadow .15s ease; }
+.mode-btn:hover, .mode-btn:focus-visible { transform: translateY(-4px); box-shadow: 0 16px 44px rgba(0, 0, 0, .45); }
+.mode-btn:active { transform: scale(.98); }
+.mode-btn.together { --c: #ff5d8f; }
+.mode-btn.solo { --c: #36e2ff; }
+.mode-emoji { font-size: clamp(3rem, 10vw, 4.5rem); line-height: 1; }
+.mode-name { font-size: clamp(1.7rem, 5vw, 2.4rem); font-weight: 900; }
+.mode-sub { color: var(--muted); font-size: 1rem; max-width: 26ch; }
+.list-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.list-top .account { justify-content: flex-end; }
+.list-title { font-size: clamp(2rem, 6vw, 3rem); margin: 1rem 0 .2rem; }
+.list-view > .muted { margin: 0 0 1.2rem; }

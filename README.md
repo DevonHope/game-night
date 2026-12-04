@@ -18,6 +18,8 @@ guests join from it without an account.
 
 Team games colour each player's name with their team colour (`colorFor` in the game module).
 
+The home page is two buttons: **Play together** (`/#together`: the room games, the room-code box and sign-in) and **Play solo** (`/#solo`). Games listed in `config/links.json` appear under both lists.
+
 **Play solo** (no sign-in, static pages in `public/solo/<id>/`, listed from `games/solo.js`; bests in localStorage):
 
 | Game | What it is |

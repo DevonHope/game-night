@@ -140,7 +140,7 @@ function showCodeForm(error) {
       h('label', null, 'Room code', code),
       h('label', null, 'Your name', name),
       h('button', { class: 'btn primary big', type: 'submit' }, 'Join')),
-    h('p', { class: 'muted center' }, h('a', { href: '/' }, 'All games')),
+    h('p', { class: 'muted center' }, h('a', { href: '/#together' }, 'All games')),
   );
   code.focus();
 }
@@ -278,7 +278,7 @@ const VIEWS = {
         class: 'btn ghost small', onclick: () => {
           conn.send({ t: 'leave' });
           session = null; localStorage.removeItem(SESSION);
-          location.href = '/';
+          location.href = '/#together';
         },
       }, 'Leave room'),
     ];

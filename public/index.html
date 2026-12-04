@@ -9,43 +9,55 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="home">
-  <nav class="account" id="account"></nav>
-  <header class="hero">
-    <h1><span class="logo">🎲</span> Game Night</h1>
-    <p>Party games for a room full of phones, and puzzles for when it's just you.</p>
-  </header>
+  <!-- "/" shows the two big buttons; "#together" and "#solo" show each list. -->
+  <main id="pick" class="mode-pick">
+    <header class="hero">
+      <h1><span class="logo">🎲</span> Game Night</h1>
+    </header>
+    <nav class="mode-buttons">
+      <a class="mode-btn together" href="#together">
+        <span class="mode-emoji">👥</span>
+        <span class="mode-name">Play together</span>
+        <span class="mode-sub">Party games, everyone on their own phone</span>
+      </a>
+      <a class="mode-btn solo" href="#solo">
+        <span class="mode-emoji">🧍</span>
+        <span class="mode-name">Play solo</span>
+        <span class="mode-sub">Puzzles and arcade games, no sign-in</span>
+      </a>
+    </nav>
+  </main>
 
-  <section class="card join-card">
-    <h2>Got a room code?</h2>
-    <form id="join" class="join-form" autocomplete="off">
-      <label>Room code<input name="code" maxlength="4" placeholder="ABCD" autocapitalize="characters" spellcheck="false" required></label>
-      <button class="btn primary big" type="submit">Join</button>
-    </form>
-    <p class="muted small">Invite links take you straight to the game.</p>
-  </section>
-
-  <section class="home-section">
-    <div class="section-head">
-      <h2 class="section-title">👥 Play together</h2>
-      <p class="muted">Local multiplayer: everyone in the room plays on their own phone. Start a room, share the link.</p>
+  <section id="together" class="list-view" hidden>
+    <div class="list-top">
+      <a class="btn ghost small" href="#">← Back</a>
+      <nav class="account" id="account"></nav>
+    </div>
+    <h1 class="list-title">👥 Play together</h1>
+    <p class="muted">Everyone in the room plays on their own phone. Start a room, share the link.</p>
+    <div class="card join-card">
+      <h2>Got a room code?</h2>
+      <form id="join" class="join-form" autocomplete="off">
+        <label>Room code<input name="code" maxlength="4" placeholder="ABCD" autocapitalize="characters" spellcheck="false" required></label>
+        <button class="btn primary big" type="submit">Join</button>
+      </form>
+      <p class="muted small">Invite links take you straight to the game.</p>
     </div>
     <div id="games" class="game-grid"></div>
+    <p class="home-foot">Starting a room needs a sign-in. Guests join from the invite link without an account.</p>
   </section>
 
-  <section class="home-section" id="solo-section" hidden>
-    <div class="section-head">
-      <h2 class="section-title">🧍 Play solo</h2>
-      <p class="muted">Single-player games. No sign-in needed; your best scores stay on this device.</p>
-    </div>
-    <div id="solo" class="game-grid"></div>
+  <section id="solo" class="list-view" hidden>
+    <div class="list-top"><a class="btn ghost small" href="#">← Back</a></div>
+    <h1 class="list-title">🧍 Play solo</h1>
+    <p class="muted">Single-player games. Your best scores stay on this device.</p>
+    <div id="solo-games" class="game-grid"></div>
   </section>
 
-  <section class="home-section" id="links-section" hidden>
+  <template id="links-tpl">
     <h2 class="section-title">More games on this server</h2>
-    <div id="links" class="game-grid"></div>
-  </section>
-
-  <footer class="home-foot">Starting a multiplayer room needs a sign-in. Guests join from the invite link without an account.</footer>
+    <div class="game-grid links"></div>
+  </template>
   <script type="module" src="/index.js"></script>
 </body>
 </html>
