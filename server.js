@@ -1,0 +1,227 @@
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+const QRCode = require('qrcode');
+const { Room, newCode, send } = require('./lib/room');
+const GAMES = require('./games');
+const auth = require('./lib/auth');
+
+const PORT = Number(process.env.PORT) || 8080;
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const LINKS_FILE = process.env.LINKS_FILE || path.join(__dirname, 'config', 'links.json');
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 100;
+const EMPTY_ROOM_MS = 15 * 60 * 1000; // nobody connected
+const IDLE_ROOM_MS = 3 * 60 * 60 * 1000; // connected but nobody doing anything
+
+const rooms = new Map();
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+};
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'Content-Security-Policy':
+    "default-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; style-src 'self'; script-src 'self'; frame-ancestors 'self'",
+};
+
+function respond(res, status, type, body, cache = 'no-cache') {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache, ...SECURITY_HEADERS });
+  res.end(body);
+}
+
+function gameList() {
+  return Object.values(GAMES).map((g) => ({
+    id: g.id, name: g.name, emoji: g.emoji, accent: g.accent, tagline: g.tagline,
+    minPlayers: g.minPlayers, maxPlayers: g.maxPlayers,
+  }));
+}
+
+// Links to games hosted elsewhere on this server; edited by hand, read on each request.
+function readLinks() {
+  try {
+    const data = JSON.parse(fs.readFileSync(LINKS_FILE, 'utf8'));
+    return (Array.isArray(data) ? data : []).filter((l) => l && l.name && /^https?:\/\//.test(l.url));
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.error('links.json:', err.message);
+    return [];
+  }
+}
+
+function serveStatic(pathname, res) {
+  let rel;
+  try { rel = decodeURIComponent(pathname); } catch { return respond(res, 400, 'text/plain', 'Bad path'); }
+  if (rel === '/') rel = '/index.html';
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) return respond(res, 404, 'text/plain', 'Not found');
+  fs.readFile(file, (err, data) => {
+    if (err) return respond(res, 404, 'text/plain', 'Not found');
+    respond(res, 200, TYPES[path.extname(file)] || 'application/octet-stream', data);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return respond(res, 405, 'text/plain', 'Method not allowed');
+  const url = new URL(req.url, 'http://local');
+  const p = url.pathname;
+  try {
+    if (p === '/healthz') return respond(res, 200, 'text/plain', 'ok');
+    if (p === '/api/games') {
+      return respond(res, 200, TYPES['.json'], JSON.stringify({ games: gameList(), links: readLinks() }));
+    }
+    if (p === '/auth/login') return await auth.login(req, res, url);
+    if (p === '/auth/callback') return await auth.callback(req, res, url);
+    if (p === '/auth/logout') return auth.logout(req, res);
+    if (p === '/api/me') {
+      const user = auth.userFrom(req);
+      return respond(res, 200, TYPES['.json'], JSON.stringify({ user: user && { name: user.name } }), 'no-store');
+    }
+    // Public invite page data: which game and who is hosting.
+    const rm = p.match(/^\/api\/room\/([A-Za-z]{4})$/);
+    if (rm) {
+      const room = rooms.get(rm[1].toUpperCase());
+      if (!room) return respond(res, 404, TYPES['.json'], JSON.stringify({ error: 'No such room' }), 'no-store');
+      return respond(res, 200, TYPES['.json'], JSON.stringify(room.publicInfo()), 'no-store');
+    }
+    if (p === '/qr.svg') {
+      const text = (url.searchParams.get('text') || '').slice(0, 200);
+      if (!text) return respond(res, 400, 'text/plain', 'text required');
+      const svg = await QRCode.toString(text, { type: 'svg', margin: 1 });
+      return respond(res, 200, TYPES['.svg'], svg, 'public, max-age=86400');
+    }
+    // games.example.com/ABCD -> join room ABCD
+    const m = p.match(/^\/([A-Za-z]{4})\/?$/);
+    if (m) {
+      res.writeHead(302, { Location: `/play.html?code=${m[1].toUpperCase()}` });
+      return res.end();
+    }
+    serveStatic(p, res);
+  } catch (err) {
+    console.error(err);
+    respond(res, 500, 'text/plain', 'Server error');
+  }
+});
+
+function handle(ws, msg) {
+  if (msg.t === 'create') {
+    // Starting a room needs an Authelia sign-in; the creator becomes its admin.
+    if (!ws.user) return send(ws, { t: 'error', fatal: true, reason: 'auth', msg: 'Sign in to start a game.' });
+    const def = GAMES[msg.game];
+    if (!def) return send(ws, { t: 'error', fatal: true, reason: 'nogame', msg: 'Unknown game.' });
+    if (rooms.size >= MAX_ROOMS) return send(ws, { t: 'error', fatal: true, msg: 'Too many rooms open right now. Try again later.' });
+    if (ws.ctx) ws.ctx.room.detach(ws);
+    const room = new Room(newCode(rooms), def, GAMES, ws.user);
+    const result = room.join(ws, msg.name || ws.user.name);
+    if (result.error) return send(ws, { t: 'joinError', msg: result.error });
+    room.adminPid = result.player.pid;
+    rooms.set(room.code, room);
+    console.log(`room ${room.code} opened for ${def.id} by ${ws.user.sub}`);
+    send(ws, { t: 'joined', code: room.code, token: result.player.token, name: result.player.name });
+    return;
+  }
+  if (msg.t === 'join') {
+    const code = String(msg.code || '').trim().toUpperCase();
+    const room = rooms.get(code);
+    if (!room) return send(ws, { t: 'joinError', gone: true, msg: `There's no room with code ${code || '…'}.` });
+    if (ws.ctx) ws.ctx.room.detach(ws);
+    const result = room.join(ws, msg.name, typeof msg.token === 'string' ? msg.token : null);
+    if (result.error) return send(ws, { t: 'joinError', msg: result.error });
+    send(ws, { t: 'joined', code, token: result.player.token, name: result.player.name });
+    return;
+  }
+  if (ws.ctx) ws.ctx.room.handle(ws, msg);
+}
+
+// Only accept WebSocket handshakes from our own pages (blocks cross-site WebSocket hijacking).
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // non-browser clients (tests, curl)
+  try {
+    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+const wss = new WebSocketServer({
+  server,
+  path: '/ws',
+  maxPayload: 8 * 1024,
+  verifyClient: ({ req }) => sameOrigin(req),
+});
+
+// Token bucket per connection: 20-message burst, refilled at 10/s.
+const RATE_BURST = 20;
+const RATE_PER_SEC = 10;
+function allow(ws) {
+  const now = Date.now();
+  ws.tokens = Math.min(RATE_BURST, ws.tokens + ((now - ws.lastRefill) / 1000) * RATE_PER_SEC);
+  ws.lastRefill = now;
+  if (ws.tokens < 1) return false;
+  ws.tokens -= 1;
+  return true;
+}
+
+wss.on('connection', (ws, req) => {
+  ws.user = auth.userFrom(req); // set only for signed-in users, who may start rooms
+  ws.isAlive = true;
+  ws.ctx = null;
+  ws.tokens = RATE_BURST;
+  ws.lastRefill = Date.now();
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('message', (raw) => {
+    if (!allow(ws)) return;
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg.t !== 'string') return;
+    // App-level heartbeat so the browser can detect a dead link (it can't see ping frames).
+    if (msg.t === 'ping') return send(ws, { t: 'pong' });
+    try {
+      handle(ws, msg);
+    } catch (err) {
+      console.error(err);
+      send(ws, { t: 'error', msg: 'Something went wrong on the server.' });
+    }
+  });
+  ws.on('close', () => { if (ws.ctx) ws.ctx.room.detach(ws); });
+});
+
+// Heartbeat for the WebSockets (also keeps the reverse proxy from timing them out)
+// and cleanup of abandoned rooms. No game data is fetched on a timer.
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    ws.ping();
+  }
+  const now = Date.now();
+  for (const [code, room] of rooms) {
+    const idle = now - room.lastActive;
+    if ((room.isEmpty() && idle > EMPTY_ROOM_MS) || idle > IDLE_ROOM_MS) {
+      room.close('This room closed after being idle.');
+      rooms.delete(code);
+      console.log(`room ${code} closed (idle)`);
+    }
+  }
+}, 25 * 1000).unref();
+
+server.listen(PORT, () => console.log(`game-night listening on :${PORT} with ${Object.keys(GAMES).join(', ')}`));
+
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    for (const room of rooms.values()) room.close('The game server is restarting.');
+    server.close();
+    process.exit(0);
+  });
+}

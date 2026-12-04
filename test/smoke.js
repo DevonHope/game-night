@@ -1,0 +1,178 @@
+'use strict';
+// Plays every game start to finish over real WebSockets with bot players.
+// Usage: SESSION_SECRET=… OIDC_CLIENT_SECRET=… node test/smoke.js [baseUrl]
+// (same secrets as the server under test; default ws://localhost:18080)
+const WebSocket = require('ws');
+const assert = require('assert');
+
+const BASE = (process.argv[2] || 'ws://localhost:18080') + '/ws';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+class Client {
+  constructor(label) {
+    this.label = label;
+    this.state = null;
+    this.errors = [];
+    this.inbox = [];
+  }
+  open(headers = {}) {
+    return new Promise((resolve, reject) => {
+      this.ws = new WebSocket(BASE, { headers });
+      this.ws.on('open', resolve);
+      this.ws.on('error', reject);
+      this.ws.on('message', (raw) => {
+        const m = JSON.parse(raw);
+        if (m.t === 'state') this.state = m;
+        else if (m.t === 'error' || m.t === 'joinError') this.errors.push(m.msg);
+        this.inbox.push(m);
+      });
+    });
+  }
+  send(m) { this.ws.send(JSON.stringify(m)); }
+  async waitMsg(t) {
+    for (let i = 0; i < 200; i++) {
+      const m = this.inbox.find((x) => x.t === t);
+      if (m) return m;
+      await sleep(10);
+    }
+    throw new Error(`${this.label}: no ${t}`);
+  }
+  close() { this.ws.close(); }
+}
+
+const auth = require('../lib/auth');
+const signedIn = { Cookie: `gn_session=${auth.sign({ sub: 'test', name: 'Test Admin', exp: Date.now() + 60000 })}` };
+
+async function guestCannotCreate() {
+  const c = new Client('guest');
+  await c.open();
+  c.send({ t: 'create', game: 'punchline', name: 'Guest' });
+  const err = await c.waitMsg('error');
+  assert.equal(err.reason, 'auth');
+  c.close();
+  console.log('✓ starting a room needs a sign-in');
+}
+
+async function play(gameId, nPlayers) {
+  const admin = new Client('P0');
+  await admin.open(signedIn);
+  admin.send({ t: 'create', game: gameId, name: 'Bot 0' });
+  const { code } = await admin.waitMsg('joined');
+  const players = [admin];
+  for (let i = 1; i < nPlayers; i++) {
+    const c = new Client(`P${i}`);
+    await c.open();
+    c.send({ t: 'join', code, name: `Bot ${i}` });
+    await c.waitMsg('joined');
+    players.push(c);
+  }
+  // duplicate name rejected
+  const dup = new Client('dup');
+  await dup.open();
+  dup.send({ t: 'join', code, name: 'bot 1' });
+  assert.match((await dup.waitMsg('joinError')).msg, /already has that name/);
+  dup.close();
+
+  await sleep(50);
+  assert.equal(admin.state.view.type, 'lobby');
+  assert.ok(admin.state.me.controls && !players[1].state.me.controls, 'only the admin has controls');
+  players[1].send({ t: 'start' }); // ignored: not the admin
+  await sleep(30);
+  assert.equal(admin.state.state, 'lobby');
+  admin.send({ t: 'start' });
+
+  const acted = new Map();
+  const seen = new Set();
+  let wordCounter = 0;
+  const started = Date.now();
+  while (admin.state.state !== 'final') {
+    if (Date.now() - started > 20000) throw new Error(`${gameId} stuck on ${admin.state.stage.type}/${admin.state.view.type}`);
+    await sleep(15);
+    for (const p of players) {
+      const s = p.state;
+      if (!s || acted.get(p) === s.seq) continue;
+      acted.set(p, s.seq);
+      const v = s.view;
+      seen.add(v.type);
+      if (p === admin && s.stage.type === 'reveal') p.send({ t: 'next' });
+      if (v.type === 'text') p.send({ t: 'input', value: `${p.label} says ${s.seq}` });
+      else if (v.type === 'choice') p.send({ t: 'input', value: v.choices.find((c) => !c.disabled).id });
+      else if (v.type === 'teams' && s.me.controls && !v.problem) p.send({ t: 'input', value: { action: 'go' } });
+      else if (v.type === 'words' && v.mine.length < v.quota) {
+        if (p === admin) p.send({ t: 'input', value: { action: 'random' } });
+        else p.send({ t: 'input', value: { action: 'word', word: `W${wordCounter++}X` } });
+      } else if (v.type === 'board') {
+        if (v.canClue) p.send({ t: 'input', value: { action: 'clue', word: 'QUUX', count: '2' } });
+        else if (v.canGuess) {
+          const i = v.cards.findIndex((c) => !c.revealed);
+          p.send({ t: 'input', value: { action: 'guess', index: i } });
+        }
+      }
+    }
+  }
+  const fv = admin.state.view;
+  console.log(`✓ ${gameId} with ${nPlayers}: ${fv.banner || admin.state.scores[0].name}  [${[...seen].sort().join(' ')}]`);
+  for (const c of players) c.close();
+}
+
+async function heistRules() {
+  // The 25 words are split evenly: 4 players -> 7,6,6,6; key = 9/8/7/1.
+  const { Room } = require('../lib/room');
+  const GAMES = require('../games');
+  const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
+  for (const n of [4, 5, 7, 12]) {
+    const room = new Room('TEST', GAMES.wordheist, GAMES, { name: 'Admin' });
+    for (let i = 0; i < n; i++) room.join(fakeWs(), `P${i}`);
+    room.startGame();
+    const g = room.game;
+    assert.equal(g.beginWords(), null);
+    const quotas = Object.values(g.quota).sort((a, b) => b - a);
+    assert.equal(quotas.reduce((a, b) => a + b, 0), 25);
+    assert.ok(quotas[0] - quotas[quotas.length - 1] <= 1, `uneven split ${quotas}`);
+    // duplicate words rejected
+    const [a, b] = room.players;
+    assert.equal(g.addWord(a, 'Rocket'), null);
+    assert.match(g.addWord(b, 'rockets'), /already on the board/);
+    g.buildBoard();
+    const counts = {};
+    for (const c of g.cards) counts[c.kind] = (counts[c.kind] || 0) + 1;
+    assert.equal(counts[g.starter], 9);
+    assert.equal(counts[g.starter === 'coral' ? 'teal' : 'coral'], 8);
+    assert.equal(counts.empty, 7);
+    assert.equal(counts.alarm, 1);
+    // clue validation
+    const cap = room.player(g.captain[g.turn]);
+    const boardWord = g.cards.find((c) => !c.revealed).word;
+    assert.match(g.giveClue(cap, { word: boardWord, count: 1 }), /can't use a word on the board/);
+    assert.match(g.giveClue(cap, { word: 'two words', count: 1 }), /single word/);
+    assert.equal(g.giveClue(cap, { word: 'ZZYZX', count: '0' }), null);
+    assert.equal(g.guessesLeft, Infinity);
+    // secret key only on clue-giver phones
+    const guesser = room.players.find((p) => g.team[p.pid] === g.turn && p.pid !== cap.pid);
+    assert.ok(g.playerView(cap).cards.every((c) => c.kind));
+    assert.ok(g.playerView(guesser).cards.every((c) => c.kind === null));
+    assert.ok(g.stage().cards.every((c) => c.kind === null));
+    // must guess once before passing
+    assert.match(g.input(guesser, { action: 'pass' }), /at least one guess/);
+    // alarm ends the game for the guessing crew
+    const turn = g.turn;
+    g.guess(guesser, g.cards.findIndex((c) => c.kind === 'alarm'));
+    assert.equal(room.state, 'final');
+    assert.notEqual(g.winner, turn);
+    room.clearTimer();
+  }
+  console.log('✓ wordheist rules: even word split, 9/8/7/1 key, clue checks, hidden key, alarm');
+}
+
+(async () => {
+  await heistRules();
+  await guestCannotCreate();
+  await play('punchline', 3);
+  await play('fakeout', 2);
+  await play('fakeout', 5);
+  await play('samebrain', 4);
+  await play('wordheist', 4);
+  await play('wordheist', 7);
+  console.log('all good');
+  process.exit(0);
+})().catch((err) => { console.error('FAILED:', err); process.exit(1); });

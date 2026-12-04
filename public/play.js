@@ -1,0 +1,437 @@
+import { h, connect, setDeadline, toast, withoutTiming, TEAM_LABEL } from '/common.js';
+import { renderBoard, scorePills, teamColumns } from '/board.js';
+
+const app = document.getElementById('app');
+const offline = document.getElementById('offline');
+const params = new URLSearchParams(location.search);
+const SESSION = 'gn.session';
+
+let session = JSON.parse(localStorage.getItem(SESSION) || 'null');
+const urlCode = (params.get('code') || '').toUpperCase();
+const newGame = params.get('new');
+if (session && (newGame || (urlCode && session.code !== urlCode))) session = null; // a different room
+let pending = null; // join/create request in flight
+let lastKey = '';
+let lastMsg = null;
+let selected = -1; // Word Heist: tile picked but not yet confirmed
+let showQr = false;
+const drafts = {};
+
+const conn = connect({
+  onOpen() {
+    if (session) {
+      pending = { auto: true };
+      conn.send({ t: 'join', code: session.code, name: session.name, token: session.token });
+    } else if (!pending) {
+      showEntry();
+    } else {
+      conn.send(pending.msg); // reconnected while a request was in flight
+    }
+  },
+  onStatus(up) { offline.hidden = up; },
+  onMessage(m) {
+    if (m.t === 'joined') {
+      session = { code: m.code, token: m.token, name: m.name };
+      localStorage.setItem(SESSION, JSON.stringify(session));
+      localStorage.setItem('gn.name', m.name);
+      history.replaceState(null, '', `/play.html?code=${m.code}`);
+      pending = null;
+    } else if (m.t === 'joinError') {
+      const auto = pending?.auto;
+      pending = null;
+      if (auto) { session = null; localStorage.removeItem(SESSION); showEntry(); } else showEntry(m.msg);
+    } else if (m.t === 'state') {
+      setDeadline(m.deadlineIn, m.deadlineTotal);
+      const key = withoutTiming(m);
+      if (key !== lastKey) { lastKey = key; render(m); }
+    } else if (m.t === 'error') {
+      if (m.reason === 'auth') { location.href = `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
+      if (m.fatal) {
+        session = null;
+        localStorage.removeItem(SESSION);
+        showEntry(m.msg);
+      } else toast(m.msg);
+    }
+  },
+});
+
+function request(msg) {
+  pending = { msg };
+  conn.send(msg);
+}
+
+// ---------- before joining: start a game, invite landing page, or code entry ----------
+
+function nameInput() {
+  return h('input', { name: 'name', maxlength: 16, placeholder: 'Your name', required: true, autocomplete: 'nickname', value: localStorage.getItem('gn.name') || '' });
+}
+
+async function showEntry(error) {
+  lastKey = '';
+  document.body.style.removeProperty('--accent');
+  if (newGame) return showCreate(error);
+  if (urlCode) {
+    const res = await fetch(`/api/room/${urlCode}`);
+    if (res.ok) return showInvite(await res.json(), error);
+    return showCodeForm(error || `Room ${urlCode} doesn't exist any more. Ask for a new invite link.`);
+  }
+  return showCodeForm(error);
+}
+
+function shell(...kids) {
+  app.replaceChildren(h('div', { class: 'screen entry' }, h('a', { class: 'entry-brand', href: '/' }, '🎲 Game Night'), ...kids));
+}
+
+async function showCreate(error) {
+  const me = await (await fetch('/api/me')).json();
+  if (!me.user) { location.href = `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`; return; }
+  const games = (await (await fetch('/api/games')).json()).games;
+  const g = games.find((x) => x.id === newGame);
+  if (!g) return showCodeForm('Unknown game.');
+  document.body.style.setProperty('--accent', g.accent);
+  const name = nameInput();
+  if (!name.value) name.value = me.user.name.split(' ')[0].slice(0, 16);
+  shell(
+    h('div', { class: 'invite-card' },
+      h('div', { class: 'game-emoji' }, g.emoji),
+      h('h1', null, `Start ${g.name}`),
+      h('p', { class: 'muted' }, g.tagline),
+      h('p', { class: 'muted small' }, `${g.minPlayers}–${g.maxPlayers} players. You'll get an invite link to share.`)),
+    error && h('p', { class: 'error' }, error),
+    h('form', { class: 'entry-form', onsubmit: (e) => { e.preventDefault(); localStorage.setItem('gn.name', name.value.trim()); request({ t: 'create', game: g.id, name: name.value }); } },
+      h('label', null, 'Your name in the game', name),
+      h('button', { class: 'btn primary big', type: 'submit' }, 'Create room')),
+  );
+  name.focus();
+}
+
+function showInvite(room, error) {
+  document.body.style.setProperty('--accent', room.game.accent);
+  const name = nameInput();
+  const full = room.players >= room.maxPlayers;
+  shell(
+    h('div', { class: 'invite-card' },
+      h('div', { class: 'game-emoji' }, room.game.emoji),
+      h('p', { class: 'muted' }, `${room.host} invited you to play`),
+      h('h1', null, room.game.name),
+      h('p', { class: 'muted' }, room.game.tagline),
+      h('p', { class: 'small' }, `Room ${room.code} · ${room.players}/${room.maxPlayers} players${room.state !== 'lobby' ? ' · game in progress' : ''}`)),
+    error && h('p', { class: 'error' }, error),
+    h('form', { class: 'entry-form', onsubmit: (e) => { e.preventDefault(); localStorage.setItem('gn.name', name.value.trim()); request({ t: 'join', code: room.code, name: name.value }); } },
+      h('label', null, 'Your name', name),
+      h('button', { class: 'btn primary big', type: 'submit', disabled: full }, full ? 'Room is full' : 'Join game')),
+  );
+  name.focus();
+}
+
+function showCodeForm(error) {
+  const code = h('input', { name: 'code', maxlength: 4, placeholder: 'ABCD', autocapitalize: 'characters', spellcheck: 'false', required: true });
+  code.addEventListener('input', () => { code.value = code.value.toUpperCase().replace(/[^A-Z]/g, ''); });
+  const name = nameInput();
+  shell(
+    h('h1', null, 'Join a game'),
+    error && h('p', { class: 'error' }, error),
+    h('form', { class: 'entry-form', onsubmit: (e) => { e.preventDefault(); localStorage.setItem('gn.name', name.value.trim()); request({ t: 'join', code: code.value, name: name.value }); } },
+      h('label', null, 'Room code', code),
+      h('label', null, 'Your name', name),
+      h('button', { class: 'btn primary big', type: 'submit' }, 'Join')),
+    h('p', { class: 'muted center' }, h('a', { href: '/' }, 'All games')),
+  );
+  code.focus();
+}
+
+// ---------- in the room ----------
+
+const input = (value) => conn.send({ t: 'input', value });
+const inviteUrl = (code) => `${location.origin}/${code}`;
+
+function progressChips(progress) {
+  if (!progress?.length) return null;
+  return h('div', { class: 'chips' }, progress.map((p) => h('span', {
+    class: `chip${p.done ? ' done' : ''}${p.connected === false ? ' away' : ''}`, style: { '--c': p.color },
+  }, p.done ? '✓ ' : '', p.name, p.quota != null ? ` ${p.count}/${p.quota}` : '')));
+}
+
+function inviteBox(code) {
+  const url = inviteUrl(code);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { toast(url); }
+  };
+  const share = () => navigator.share({ title: 'Game Night', text: 'Join my game!', url }).catch(() => {});
+  return h('div', { class: 'invite-box' },
+    h('p', { class: 'muted small' }, 'Invite friends with this link'),
+    h('p', { class: 'invite-url' }, url.replace(/^https?:\/\//, '')),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn primary', onclick: copy }, 'Copy link'),
+      navigator.share && h('button', { class: 'btn', onclick: share }, 'Share…'),
+      h('button', { class: 'btn ghost', onclick: () => { showQr = !showQr; rerender(); } }, showQr ? 'Hide QR' : 'QR code')),
+    showQr && h('img', { class: 'qr', src: `/qr.svg?text=${encodeURIComponent(url)}`, alt: 'QR code for the invite link' }),
+    h('p', { class: 'muted small' }, `Or go to ${location.host} and enter code `, h('b', { class: 'code' }, code)),
+  );
+}
+
+function textForm(v) {
+  const key = v.title;
+  const field = h('textarea', {
+    maxlength: v.max, rows: v.max > 40 ? 3 : 1, placeholder: v.placeholder || '', enterkeyhint: 'send', value: drafts[key] || '',
+  });
+  const counter = h('span', { class: 'counter' });
+  const update = () => { drafts[key] = field.value; counter.textContent = `${field.value.length}/${v.max}`; };
+  field.addEventListener('input', update);
+  const submit = () => { if (field.value.trim()) input(field.value); };
+  field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+  update();
+  queueMicrotask(() => field.focus());
+  return h('form', { class: 'text-form', onsubmit: (e) => { e.preventDefault(); submit(); } },
+    field, counter, h('button', { class: 'btn primary big', type: 'submit' }, v.submit || 'Send'));
+}
+
+// The shared part of the game that everyone sees.
+const STAGE = {
+  prompt: (s) => [
+    h('p', { class: 'kicker' }, s.kicker),
+    h('h2', { class: 'prompt' }, s.title),
+    h('p', { class: 'muted' }, s.hint),
+    progressChips(s.progress),
+  ],
+  options: (s) => [
+    h('p', { class: 'kicker' }, s.kicker),
+    h('h2', { class: 'prompt' }, s.title),
+    h('ol', { class: 'option-list' }, s.options.map((o) => h('li', null, o.label))),
+    progressChips(s.progress),
+  ],
+  reveal: (s) => [
+    h('p', { class: 'kicker' }, s.kicker),
+    h('h2', { class: 'prompt' }, s.title),
+    s.items.length
+      ? h('div', { class: 'reveal-list' }, s.items.map((it, i) => h('div', {
+        class: `reveal-item${it.highlight ? ' highlight' : ''}`, style: { animationDelay: `${i * 0.35}s` },
+      },
+        h('div', { class: 'reveal-main' },
+          h('p', { class: 'reveal-label' }, it.label),
+          it.by && h('p', { class: 'reveal-by' }, it.by),
+          it.voters.length ? h('p', { class: 'voters' }, `${it.votersLabel || 'votes'}: ${it.voters.join(', ')}`) : null),
+        h('div', { class: 'reveal-side' },
+          it.points != null && h('p', { class: 'points' }, `+${it.points}`),
+          it.note && h('p', { class: 'note' }, it.note)),
+      )))
+      : h('p', { class: 'muted' }, s.empty || 'Nothing to show.'),
+  ],
+};
+
+function scoreboard(scores) {
+  return h('ol', { class: 'scoreboard' }, scores.map((s) => h('li', { style: { '--c': s.color } },
+    h('span', { class: 'rank' }, `#${s.rank}`), h('span', { class: 'who' }, s.name), h('span', { class: 'pts' }, s.score))));
+}
+
+const VIEWS = {
+  lobby(v, m) {
+    const s = m.stage;
+    const ctl = m.me.controls;
+    return [
+      h('h1', { class: 'game-title' }, `${m.game.emoji} ${m.game.name}`),
+      inviteBox(m.code),
+      h('h3', null, `Players (${m.players.length}/${s.maxPlayers})`),
+      h('div', { class: 'chips left' }, m.players.map((p) => h('span', {
+        class: `chip${p.connected ? '' : ' away'}`, style: { '--c': p.color },
+      }, p.name, ctl && p.pid !== m.me.pid && h('button', {
+        class: 'chip-x', 'aria-label': `Remove ${p.name}`,
+        onclick: () => { if (confirm(`Remove ${p.name}?`)) conn.send({ t: 'kick', pid: p.pid }); },
+      }, '×')))),
+      ctl
+        ? h('div', { class: 'stack' },
+          h('button', { class: 'btn primary big', disabled: !s.canStart, onclick: () => conn.send({ t: 'start' }) },
+            s.canStart ? 'Everybody’s in — start!' : `Waiting for ${s.needed} more player${s.needed === 1 ? '' : 's'}`),
+          h('label', { class: 'inline' }, 'Game: ',
+            h('select', { onchange: (e) => conn.send({ t: 'switch', game: e.target.value }) },
+              s.games.map((g) => h('option', { value: g.id, selected: g.id === m.game.id }, `${g.emoji} ${g.name} (${g.min}–${g.max})`)))))
+        : h('p', { class: 'waiting' }, `Waiting for ${m.admin} to start…`),
+      h('details', { class: 'howto', open: true }, h('summary', null, 'How to play'), h('ol', null, s.howTo.map((x) => h('li', null, x)))),
+      h('button', {
+        class: 'btn ghost small', onclick: () => {
+          conn.send({ t: 'leave' });
+          session = null; localStorage.removeItem(SESSION);
+          location.href = '/';
+        },
+      }, 'Leave room'),
+    ];
+  },
+
+  text: (v, m) => [
+    v.kicker && h('p', { class: 'kicker' }, v.kicker),
+    h('h2', { class: 'prompt' }, v.title),
+    v.sub && h('p', { class: 'muted' }, v.sub),
+    textForm(v),
+    progressChips(m.stage.progress),
+  ],
+
+  choice: (v, m) => [
+    v.kicker && h('p', { class: 'kicker' }, v.kicker),
+    h('h2', { class: 'prompt' }, v.title),
+    v.sub && h('p', { class: 'muted' }, v.sub),
+    h('div', { class: 'choices' }, v.choices.map((c) => h('button', {
+      class: 'btn choice', disabled: c.disabled,
+      onclick: (e) => {
+        for (const b of e.currentTarget.parentNode.children) b.disabled = true;
+        input(c.id);
+      },
+    }, c.label, c.note && h('span', { class: 'note' }, ` (${c.note})`)))),
+    progressChips(m.stage.progress),
+  ],
+
+  wait: (v, m) => [
+    h('div', { class: 'wait-card' },
+      h('h2', { class: 'wait-title' }, v.title),
+      v.body && h('p', null, v.body),
+      v.quote && h('blockquote', null, v.quote)),
+    STAGE[m.stage.type]?.(m.stage),
+  ],
+
+  final(v, m) {
+    const ctl = m.me.controls;
+    return [
+      h('p', { class: 'kicker' }, 'Game over'),
+      v.banner
+        ? h('h1', { class: `wait-title t-${v.team}-text` }, v.won ? 'Your crew won! 🎉' : v.banner)
+        : h('h1', { class: 'wait-title' }, v.rank === 1 ? 'You won! 🎉' : `You came #${v.rank} of ${v.count}`),
+      v.reason && h('p', null, v.reason),
+      v.cards ? renderBoard(v.cards) : scoreboard(m.scores),
+      ctl
+        ? h('div', { class: 'row' },
+          h('button', { class: 'btn primary big', onclick: () => conn.send({ t: 'start' }) }, 'Play again'),
+          h('button', { class: 'btn big', onclick: () => conn.send({ t: 'lobby' }) }, 'Back to lobby'))
+        : h('p', { class: 'waiting' }, `Waiting for ${m.admin} to pick what's next…`),
+    ];
+  },
+
+  teams(v, m) {
+    const other = v.myTeam === 'coral' ? 'teal' : 'coral';
+    return [
+      h('h2', null, 'Pick your crews'),
+      teamColumns(v.teams, { myTeam: v.myTeam }),
+      h('div', { class: 'row' },
+        h('button', { class: `btn t-${other}-btn`, onclick: () => input({ action: 'team', team: other }) }, `Switch to ${TEAM_LABEL[other]}`),
+        !v.amCaptain && h('button', { class: 'btn', onclick: () => input({ action: 'captain' }) }, "I'll give the clues")),
+      v.amCaptain && h('p', { class: 'muted center' }, "You're your crew's clue-giver: you'll see the secret key."),
+      v.problem && h('p', { class: 'warn center' }, v.problem),
+      m.me.controls
+        ? h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: () => input({ action: 'shuffle' }) }, 'Shuffle crews'),
+          h('button', { class: 'btn primary big', disabled: !!v.problem, onclick: () => input({ action: 'go' }) }, 'Crews are set — add words'))
+        : h('p', { class: 'waiting' }, `Waiting for ${m.admin} to lock the crews…`),
+    ];
+  },
+
+  words(v, m) {
+    const left = v.quota - v.mine.length;
+    const field = h('input', { maxlength: v.max, placeholder: 'A word for the board', autocapitalize: 'characters', enterkeyhint: 'done', value: drafts.word || '' });
+    field.addEventListener('input', () => { drafts.word = field.value; });
+    const add = (e) => {
+      e.preventDefault();
+      if (!field.value.trim()) return;
+      input({ action: 'word', word: field.value });
+      drafts.word = '';
+    };
+    if (left > 0) queueMicrotask(() => field.focus());
+    return [
+      h('p', { class: 'kicker' }, `Board: ${v.total} of ${v.size} words`),
+      h('div', { class: 'meter' }, h('div', { class: 'meter-fill', style: { width: `${(v.total / v.size) * 100}%` } })),
+      h('h2', null, left > 0 ? `Add ${left} more word${left === 1 ? '' : 's'}` : 'Your words are in!'),
+      h('p', { class: 'muted' }, 'Nouns work best. Nobody knows yet which crew each word will belong to.'),
+      left > 0 && h('form', { class: 'word-form', onsubmit: add }, field, h('button', { class: 'btn primary', type: 'submit' }, 'Add')),
+      h('ul', { class: 'my-words' }, v.mine.map((w, i) => h('li', null, w,
+        h('button', { class: 'x', 'aria-label': `Remove ${w}`, onclick: () => input({ action: 'remove', index: i }) }, '×')))),
+      left > 0 && h('button', { class: 'btn ghost', onclick: () => input({ action: 'random' }) }, 'Fill the rest with random words'),
+      progressChips(m.stage.progress),
+      h('p', { class: 'muted small' }, 'Anything not filled in when time runs out is picked at random.'),
+    ];
+  },
+
+  board(v) {
+    const t = v.turn;
+    const mine = v.myTeam === t.team;
+    if (!v.canGuess || (selected >= 0 && v.cards[selected]?.revealed)) selected = -1;
+    let status;
+    if (v.canClue) status = 'Your turn: give your crew a clue';
+    else if (t.phase === 'clue') status = mine ? `Waiting for ${t.captain}'s clue…` : `${t.teamName} is thinking of a clue…`;
+    else if (v.canGuess) status = `Your crew is guessing · ${t.guessesLeft} left`;
+    else status = mine ? 'Your crew is guessing' : `${t.teamName} is guessing`;
+
+    const side = [
+      h('div', { class: `my-role t-${v.myTeam}` }, `${TEAM_LABEL[v.myTeam]} · ${v.amCaptain ? 'clue-giver' : 'guesser'}`),
+      scorePills(v.remaining, t.team),
+      h('p', { class: `turn-status${mine ? ' mine' : ''}` }, status),
+      t.phase === 'guess' && h('p', { class: 'center' }, h('span', { class: 'clue' }, `${t.clue.word} · ${t.clue.count}`)),
+      v.canClue && clueForm(),
+      v.canGuess && selected >= 0 && h('div', { class: 'confirm-bar' },
+        h('span', null, 'Guess ', h('b', null, v.cards[selected].word), '?'),
+        h('button', { class: 'btn primary', onclick: () => { input({ action: 'guess', index: selected }); selected = -1; } }, 'Yes, guess it'),
+        h('button', { class: 'btn ghost', onclick: () => { selected = -1; rerender(); } }, 'Cancel')),
+      v.canGuess && selected < 0 && h('p', { class: 'muted center small' }, 'Tap a word to guess it.'),
+      v.canPass && h('button', { class: 'btn ghost', onclick: () => input({ action: 'pass' }) }, 'End our turn'),
+      v.amCaptain && h('p', { class: 'muted small center' }, 'Tinted words are the secret key. Only clue-givers see it.'),
+      v.captainOffline && h('button', { class: 'btn', onclick: () => input({ action: 'captain' }) }, 'Clue-giver is offline — take over'),
+      h('details', { class: 'clue-log' }, h('summary', null, `Clues so far (${v.log.length})`),
+        v.log.length ? h('ul', null, v.log.slice().reverse().map((c) => h('li', { class: `t-${c.team}` },
+          h('b', null, `${c.word} · ${c.count}`),
+          h('span', null, c.guesses.map((g) => `${g.word}${g.kind === c.team ? ' ✓' : g.kind === 'alarm' ? ' 🚨' : ' ✗'}`).join(', ') || 'no guesses yet'),
+        ))) : h('p', { class: 'muted' }, 'No clues yet.'),
+        teamColumns(v.teams, { myTeam: v.myTeam })),
+    ];
+    return h('div', { class: 'heist' },
+      h('div', { class: 'heist-board' }, renderBoard(v.cards, {
+        interactive: v.canGuess, selected,
+        onTap: (i) => { selected = selected === i ? -1 : i; rerender(); },
+      })),
+      h('div', { class: 'heist-side' }, side));
+  },
+};
+
+function clueForm() {
+  const word = h('input', { maxlength: 24, placeholder: 'One-word clue', autocapitalize: 'characters', value: drafts.clue || '' });
+  word.addEventListener('input', () => { drafts.clue = word.value; });
+  const count = h('select', { 'aria-label': 'How many words' },
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => h('option', { value: n }, n)),
+    h('option', { value: '0' }, '0'),
+    h('option', { value: 'inf' }, '∞'));
+  return h('form', {
+    class: 'clue-form',
+    onsubmit: (e) => {
+      e.preventDefault();
+      if (!word.value.trim()) return;
+      input({ action: 'clue', word: word.value, count: count.value });
+      drafts.clue = '';
+    },
+  }, word, count, h('button', { class: 'btn primary', type: 'submit' }, 'Give clue'));
+}
+
+const SKIP_LABEL = { prompt: 'Skip ▸', options: 'Skip ▸', reveal: 'Next ▸', words: 'Build board now ▸' };
+
+function adminBar(m) {
+  if (!m.me.controls || m.state !== 'playing') return null;
+  const skip = SKIP_LABEL[m.stage.type];
+  return h('div', { class: 'admin-bar' },
+    h('span', { class: 'muted small' }, 'You run this game'),
+    skip && h('button', { class: 'btn small', onclick: () => conn.send({ t: 'next' }) }, skip),
+    h('button', { class: 'btn small ghost', onclick: () => { if (confirm('End this game and go back to the lobby?')) conn.send({ t: 'lobby' }); } }, 'End game'));
+}
+
+function rerender() { if (lastMsg) render(lastMsg); }
+
+function render(m) {
+  lastMsg = m;
+  document.body.style.setProperty('--accent', m.game.accent);
+  const v = m.view;
+  const showScores = m.state === 'playing' && m.scores.some((s) => s.score > 0);
+  app.replaceChildren(h('div', { class: `screen v-${v.type}` },
+    h('header', { class: 'topbar' },
+      h('span', { class: 'brand' }, `${m.game.emoji} ${m.game.name}`),
+      h('span', { class: 'room' }, m.code),
+      h('div', { class: 'timer', hidden: true }),
+      h('span', { class: 'me', style: { '--c': m.me.color } }, m.me.name, m.me.score ? h('b', null, ` ${m.me.score}`) : null),
+    ),
+    h('main', { class: 'content' }, (VIEWS[v.type] || (() => h('p', null, 'Hang tight…')))(v, m)),
+    showScores && h('details', { class: 'scores' }, h('summary', null, 'Scores'), scoreboard(m.scores)),
+    adminBar(m),
+  ));
+}

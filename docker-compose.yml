@@ -1,0 +1,21 @@
+# Game Night
+# Route: DNS -> reverse-proxy (Nginx Proxy Manager, Websockets ON) -> this host :6200
+services:
+  game-night:
+    build: .
+    image: game-night:local
+    container_name: game-night
+    restart: unless-stopped
+    env_file: .env # SESSION_SECRET, OIDC_CLIENT_SECRET (mode 600, not in git)
+    environment:
+      - PUBLIC_URL=https://games.example.com
+      - OIDC_ISSUER=https://auth.example.com
+      - OIDC_CLIENT_ID=game-night
+    extra_hosts:
+      - "auth.example.com:192.0.2.20" # reach Authelia over the private network for the token exchange
+    ports:
+      - "6200:8080"
+    volumes:
+      - ./config/links.json:/app/config/links.json:ro
+    labels:
+      - wud.watch=false # built locally

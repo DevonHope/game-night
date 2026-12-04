@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Game Night</title>
+  <meta name="theme-color" content="#14112b">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="home">
+  <nav class="account" id="account"></nav>
+  <header class="hero">
+    <h1><span class="logo">🎲</span> Game Night</h1>
+    <p>Quick party games for groups. Everyone plays on their own phone, tablet or computer.</p>
+  </header>
+
+  <section class="card join-card">
+    <h2>Got a room code?</h2>
+    <form id="join" class="join-form" autocomplete="off">
+      <label>Room code<input name="code" maxlength="4" placeholder="ABCD" autocapitalize="characters" spellcheck="false" required></label>
+      <button class="btn primary big" type="submit">Join</button>
+    </form>
+    <p class="muted small">Invite links take you straight to the game.</p>
+  </section>
+
+  <section>
+    <h2 class="section-title">Start a game</h2>
+    <div id="games" class="game-grid"></div>
+  </section>
+
+  <section id="links-section" hidden>
+    <h2 class="section-title">More games on this server</h2>
+    <div id="links" class="game-grid"></div>
+  </section>
+
+  <footer class="home-foot">Starting a game needs a sign-in. Then share the invite link — guests don't need an account.</footer>
+  <script type="module" src="/index.js"></script>
+</body>
+</html>
