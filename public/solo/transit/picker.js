@@ -148,10 +148,17 @@ export function mapPicker({ host, onPick }) {
     if (which) tab = which;
     sheet.hidden = false;
     community = null; // pick up maps other players made since last time
-    render(); load();
-    const sel = body.querySelector('.mp-item.sel');
+    render();
+    load().then(reveal);
+  }
+  // Centre the chosen map in the list. Only the list scrolls: scrollIntoView would also
+  // shift the clipped panel and push its header and top rows off screen.
+  function reveal() {
+    const sel = body.querySelector('.mp-item.sel'), list = body.querySelector('.mp-list');
     (sel || tabs.firstElementChild).focus({ preventScroll: true });
-    if (sel) sel.scrollIntoView({ block: 'center' });
+    if (!sel || !list) return;
+    const s = sel.getBoundingClientRect(), l = list.getBoundingClientRect();
+    list.scrollTop += s.top - l.top - (l.height - s.height) / 2;
   }
   function close() { sheet.hidden = true; card.querySelector('.mp-change').focus({ preventScroll: true }); }
 

@@ -235,7 +235,7 @@ body.transit .sm-play { color: #2f3446; }
 
 /* map sheet */
 .mp-sheet {
-  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--nt-scrim);
+  position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: var(--nt-scrim);
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   padding: max(.8rem, env(safe-area-inset-top)) max(.8rem, env(safe-area-inset-right)) max(.8rem, env(safe-area-inset-bottom)) max(.8rem, env(safe-area-inset-left));
 }
