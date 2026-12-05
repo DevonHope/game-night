@@ -7,19 +7,21 @@
   <meta name="theme-color" content="#14112b">
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/solo/common/menu.css">
   <link rel="stylesheet" href="/solo/slide/game.css">
-  <script src="/solo/slide/game.js" defer></script>
+  <script type="module" src="/solo/slide/game.js"></script>
 </head>
 <body class="solo">
   <div class="app">
     <header class="bar">
-      <a class="back" href="/#solo">← <span>Game Night</span></a>
+      <button class="btn small ghost" id="menuBtn" type="button" title="Menu (Esc)">Menu</button>
       <h1 class="name">Slide</h1>
       <div class="stats">
         <div class="stat"><span class="lbl">Moves</span><b id="moves">0</b></div>
         <div class="stat"><span class="lbl">Time</span><b id="time">0:00</b></div>
         <div class="stat best"><span class="lbl">Best</span><b id="best">–</b></div>
       </div>
+      <button class="btn small primary" id="newBtn" type="button" title="Shuffle a new puzzle">Shuffle</button>
     </header>
 
     <main class="play">
@@ -27,41 +29,23 @@
         <div class="puzzle" id="board" role="group" aria-label="Sliding puzzle"></div>
         <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
 
-        <div class="overlay" id="overlay">
+        <div class="overlay" id="overlay" hidden>
           <div class="panel" id="panel">
-            <p class="kicker" id="panelKicker">Solo puzzle</p>
-            <h2 id="panelTitle">Slide</h2>
-            <div class="result" id="result" hidden>
+            <p class="kicker" id="panelKicker">Solved</p>
+            <h2 id="panelTitle">Solved!</h2>
+            <div class="result">
               <div><span class="lbl">Moves</span><b id="resMoves">0</b><span class="pb" id="pbMoves" hidden>Best!</span></div>
               <div><span class="lbl">Time</span><b id="resTime">0:00</b><span class="pb" id="pbTime" hidden>Best!</span></div>
             </div>
-            <p class="muted small" id="resBest" hidden></p>
-            <p class="muted small" id="intro">Put the tiles back in order, with the gap in the bottom-right corner.</p>
+            <p class="muted small" id="resBest"></p>
             <div class="actions">
-              <button class="btn primary" id="startBtn" type="button">Shuffle &amp; start</button>
-              <button class="btn ghost" id="closeBtn" type="button" hidden>Admire</button>
+              <button class="btn primary" id="againBtn" type="button">Play again</button>
+              <button class="btn ghost" id="closeBtn" type="button">Admire</button>
             </div>
-            <details class="howto" id="howto">
-              <summary>How to play</summary>
-              <ul>
-                <li>Tap or click a tile in the same row or column as the gap to slide it (and any tiles in between) into the gap.</li>
-                <li>Or swipe on the board, or use the arrow keys / WASD: the tile next to the gap moves that way.</li>
-                <li>The clock starts with your first move. Fewest moves and fastest time are saved per size.</li>
-              </ul>
-            </details>
           </div>
         </div>
       </div>
     </main>
-
-    <footer class="foot">
-      <div class="sizes" id="sizes" role="radiogroup" aria-label="Board size">
-        <button type="button" class="size" data-n="3" role="radio">3×3</button>
-        <button type="button" class="size" data-n="4" role="radio">4×4</button>
-        <button type="button" class="size" data-n="5" role="radio">5×5</button>
-      </div>
-      <button class="btn small primary" id="newBtn" type="button">Shuffle</button>
-    </footer>
   </div>
 </body>
 </html>

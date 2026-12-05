@@ -1,4 +1,5 @@
-'use strict';
+import { startMenu } from '/solo/common/menu.js';
+
 (() => {
   const { generate, PEERS, ROW, COL, BOX } = window.SudokuCore;
   const KEY = 'gn.solo.sudoku.';
@@ -15,13 +16,12 @@
 
   const $ = (id) => document.getElementById(id);
   const el = {
-    bar: $('bar'), controls: $('controls'), play: $('play'), board: $('board'), side: $('side'), pad: $('pad'),
-    time: $('time'), best: $('best'), mistakes: $('mistakes'), levelTag: $('levelTag'), diffs: $('diffs'),
-    newBtn: $('newBtn'), helpBtn: $('helpBtn'), undoBtn: $('undoBtn'), eraseBtn: $('eraseBtn'), notesBtn: $('notesBtn'),
+    play: $('play'), board: $('board'), side: $('side'), pad: $('pad'),
+    time: $('time'), best: $('best'), mistakes: $('mistakes'), levelTag: $('levelTag'),
+    menuBtn: $('menuBtn'), newBtn: $('newBtn'), undoBtn: $('undoBtn'), eraseBtn: $('eraseBtn'), notesBtn: $('notesBtn'),
     notesState: $('notesState'), win: $('win'), winKicker: $('winKicker'), winTitle: $('winTitle'), winTime: $('winTime'),
     winBest: $('winBest'), winMistakes: $('winMistakes'), winNew: $('winNew'), winClose: $('winClose'),
     confirm: $('confirm'), confirmText: $('confirmText'), confirmYes: $('confirmYes'), confirmNo: $('confirmNo'),
-    help: $('help'), helpClose: $('helpClose'),
   };
 
   let g = null;
@@ -87,22 +87,22 @@
   }
 
   // ---------- game state ----------
-  function newGame(level) {
+  // fresh: generated behind the menu on a first visit; not saved and not resumable until Play.
+  function newGame(level, fresh = false) {
     if (g) stopClock();
     const seed = (Math.random() * 2 ** 32) >>> 0;
     const p = generate(seed, level);
     g = {
       level, seed, puzzle: p.puzzle, solution: p.solution, values: p.puzzle.slice(), notes: new Array(81).fill(0),
-      mistakes: 0, elapsed: 0, runAt: 0, status: 'playing', undo: [],
+      mistakes: 0, elapsed: 0, runAt: 0, status: 'playing', undo: [], fresh,
     };
     sel = g.puzzle.findIndex((v) => !v);
-    store.set('level', level);
     el.win.hidden = true;
     save();
     syncControls();
     render();
     showBest();
-    startClock();
+    if (!fresh) startClock();
   }
 
   function restore() {
@@ -123,6 +123,7 @@
   }
 
   function save() {
+    if (g && g.fresh) return;
     if (!g || g.status !== 'playing') { store.del('game'); return; }
     store.set('game', {
       level: g.level, seed: g.seed, puzzle: g.puzzle.join(''), solution: g.solution.join(''), values: g.values.join(''),
@@ -208,7 +209,7 @@
 
   // ---------- clock ----------
   const elapsed = () => g.elapsed + (g.runAt ? performance.now() - g.runAt : 0);
-  const overlayOpen = () => !el.help.hidden || !el.confirm.hidden;
+  const overlayOpen = () => menu.open || !el.confirm.hidden;
   function startClock() {
     if (g.runAt || g.status !== 'playing' || document.hidden || overlayOpen()) return;
     g.runAt = performance.now();
@@ -273,14 +274,11 @@
   }
 
   function syncControls() {
-    for (const b of el.diffs.children) b.setAttribute('aria-checked', String(b.dataset.d === g.level));
     el.levelTag.textContent = `${LEVELS[g.level]} · ${g.puzzle.filter(Boolean).length} givens`;
   }
 
   // ---------- layout ----------
   function layout() {
-    el.bar.classList.remove('wrapped');
-    el.bar.classList.toggle('wrapped', el.controls.offsetTop > el.bar.firstElementChild.offsetTop + 4);
     const cs = getComputedStyle(el.play);
     const W = el.play.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const H = el.play.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
@@ -335,7 +333,8 @@
   el.notesBtn.addEventListener('click', () => { notesMode = !notesMode; render(); save(); });
 
   document.addEventListener('keydown', (e) => {
-    for (const o of [el.help, el.confirm, el.win]) {
+    if (menu.open) return; // the menu handles its own keys (Esc resumes)
+    for (const o of [el.confirm, el.win]) {
       if (!o.hidden) {
         if (e.key === 'Escape') closeOverlay(o);
         return;
@@ -349,7 +348,6 @@
     const k = e.key;
     const moves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
     if (moves[k]) {
-      if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.seg')) return;
       e.preventDefault();
       const [dr, dc] = moves[k];
       const r = sel < 0 ? 4 : ROW[sel], c = sel < 0 ? 4 : COL[sel];
@@ -365,7 +363,8 @@
     if (k === 'Backspace' || k === 'Delete' || k === '0') { e.preventDefault(); erase(); return; }
     if (k === 'n' || k === 'N' || k === 'p' || k === 'P') { notesMode = !notesMode; render(); save(); return; }
     if (k === 'z' || k === 'Z' || k === 'u' || k === 'U') { undo(); return; }
-    if (k === '?' || k === 'h' || k === 'H') openOverlay(el.help);
+    if (k === '?' || k === 'h' || k === 'H') openMenu(true);
+    if (k === 'Escape') openMenu();
   });
 
   // ---------- overlays & controls ----------
@@ -380,11 +379,10 @@
   }
   function closeOverlay(o) {
     o.hidden = true;
-    if (o === el.help) store.set('seenHelp', true);
     startClock();
     if (overlayReturn && overlayReturn.focus) overlayReturn.focus({ preventScroll: true });
   }
-  for (const o of [el.help, el.confirm, el.win]) o.addEventListener('click', (e) => { if (e.target === o) closeOverlay(o); });
+  for (const o of [el.confirm, el.win]) o.addEventListener('click', (e) => { if (e.target === o) closeOverlay(o); });
 
   function askNew(level) {
     if (!hasProgress()) return newGame(level);
@@ -393,16 +391,54 @@
     openOverlay(el.confirm);
   }
   el.confirmYes.addEventListener('click', () => { el.confirm.hidden = true; newGame(pendingLevel || g.level); });
-  el.confirmNo.addEventListener('click', () => { closeOverlay(el.confirm); syncControls(); });
-  el.diffs.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (b && LEVELS[b.dataset.d]) askNew(b.dataset.d);
-  });
+  el.confirmNo.addEventListener('click', () => closeOverlay(el.confirm));
   el.newBtn.addEventListener('click', () => askNew(g.level));
   el.winNew.addEventListener('click', () => newGame(g.level));
   el.winClose.addEventListener('click', () => closeOverlay(el.win));
-  el.helpBtn.addEventListener('click', () => openOverlay(el.help));
-  el.helpClose.addEventListener('click', () => closeOverlay(el.help));
+  el.menuBtn.addEventListener('click', () => openMenu());
+
+  // ---------- menu ----------
+  function openMenu(howTo = false) {
+    stopClock();
+    menu.show();
+    if (howTo) menu.el.querySelector('.sm-how').open = true;
+  }
+  // Play: the puzzle made behind the menu on a first visit is used as is; otherwise a new one,
+  // asking first if the current puzzle has progress.
+  function play(opts) {
+    const level = LEVELS[opts.level] ? opts.level : 'easy';
+    if (g.fresh && g.level === level) {
+      g.fresh = false;
+      save();
+      startClock();
+      return;
+    }
+    askNew(level);
+  }
+  const savedLevel = store.get('level', 'easy');
+  const menu = startMenu({
+    emoji: '🔢', title: 'Sudoku', tagline: 'Fill the grid so every row, column and box has 1 to 9.',
+    options: [{
+      key: 'level', label: 'Difficulty', value: LEVELS[savedLevel] ? savedLevel : 'easy',
+      choices: Object.entries(LEVELS).map(([value, label]) => ({ value, label })),
+    }],
+    best: (o) => {
+      const b = store.get(`best.${o.level}`, null);
+      return `${LEVELS[o.level]} · ${b == null ? 'no best time yet' : `best ${fmt(b)}`}`;
+    },
+    howTo: [
+      'Every row, column and 3×3 box must hold 1 to 9 exactly once.',
+      'Pick a square, then a number on the pad. Clashing digits turn red.',
+      'Notes mode pencils small candidates into a square instead.',
+      'The small number on a pad key is how many of that digit are left.',
+      'Keys: arrows move, 1–9 enter, Shift+digit notes, Backspace erases, N notes, Z undo, Esc menu.',
+      'Your game is saved on this device, so you can come back to it.',
+    ],
+    onPlay: play,
+    canResume: () => !!g && g.status === 'playing' && !g.fresh,
+    onResume: startClock,
+    storageKey: KEY + 'menu',
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { stopClock(); save(); } else startClock();
@@ -410,19 +446,19 @@
   window.addEventListener('pagehide', save);
 
   // ---------- start ----------
+  // A saved game waits behind the menu (Resume); otherwise a puzzle for the chosen level does.
   buildBoard();
   if (restore()) {
     syncControls();
     render();
     showBest();
-    startClock();
+    showTime();
   } else {
-    const lv = store.get('level', 'easy');
-    newGame(LEVELS[lv] ? lv : 'easy');
+    newGame(menu.options().level, true);
   }
   layout();
   new ResizeObserver(layout).observe(el.play);
-  if (!store.get('seenHelp', false)) openOverlay(el.help);
+  menu.show();
 
   // Small hook for automated tests and the curious.
   window.__sudoku = {

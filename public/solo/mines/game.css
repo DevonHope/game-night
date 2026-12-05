@@ -15,25 +15,20 @@ body.solo { min-height: 0; }
 
 /* ---------- top bar ---------- */
 .bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; min-width: 0;
+  display: flex; align-items: center; gap: .6rem; min-width: 0;
   padding: calc(.45rem + env(safe-area-inset-top)) var(--pad-r) .45rem var(--pad-l);
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg) 85%, transparent);
 }
-.bar-top { display: flex; align-items: center; gap: .6rem; flex: 1 1 16rem; min-width: 0; }
-.bar-controls { display: flex; align-items: center; gap: .45rem; flex: 0 1 auto; margin-left: auto; }
-.bar.wrapped .bar-controls { flex-basis: 100%; justify-content: center; margin-left: 0; }
-.back { text-decoration: none; font-weight: 800; color: var(--muted); white-space: nowrap; font-size: .9rem; flex: none; }
-.back:hover { color: var(--text); }
+#menuBtn, #newBtn { flex: none; }
 .name { font-size: 1.15rem; font-weight: 900; margin: 0; color: var(--accent); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .stats { margin-left: auto; display: flex; gap: .7rem; flex: none; }
 .stat { display: grid; justify-items: center; line-height: 1.05; min-width: 2.6em; }
 .stat .lbl { font-size: .62rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 800; }
 .stat b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
-.btn.icon { padding: .35em .75em; flex: none; }
 @media (max-width: 359px) {
-  .back span { display: none; }
-  .bar-top { gap: .45rem; }
+  .bar { gap: .45rem; }
+  .stats { gap: .5rem; }
 }
 
 /* ---------- segmented controls ---------- */
@@ -153,7 +148,7 @@ body.solo { min-height: 0; }
 .end-sub { color: var(--muted); margin: 0 0 .7rem; font-weight: 700; }
 .end-actions { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
 
-/* ---------- help overlay ---------- */
+/* ---------- confirm overlay ---------- */
 .overlay {
   position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 1rem;
   background: rgba(10, 8, 30, .6); backdrop-filter: blur(3px); overflow: auto;
@@ -163,8 +158,7 @@ body.solo { min-height: 0; }
   padding: 1.1rem 1.2rem 1.2rem; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); text-align: center;
 }
 .sheet h2 { color: var(--accent); font-size: 1.4rem; }
-.sheet ul { text-align: left; color: var(--muted); padding-left: 1.2em; margin: .4rem 0 1rem; display: grid; gap: .4rem; font-size: .95rem; }
-.sheet b { color: var(--text); }
+.sheet p { margin: .2rem 0 1rem; }
 
 /* short landscape phones: tighten chrome so the board gets the height */
 @media (max-height: 480px) {

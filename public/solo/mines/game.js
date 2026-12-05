@@ -1,4 +1,5 @@
-'use strict';
+import { startMenu } from '/solo/common/menu.js';
+
 (() => {
   const KEY = 'gn.solo.mines.';
   const DIFFS = {
@@ -21,10 +22,10 @@
 
   const $ = (id) => document.getElementById(id);
   const el = {
-    bar: $('bar'), controls: $('controls'), stage: $('stage'), board: $('board'), time: $('time'), best: $('best'),
-    left: $('left'), diffs: $('diffs'), modes: $('modes'), newBtn: $('newBtn'), helpBtn: $('helpBtn'),
-    help: $('help'), helpClose: $('helpClose'), end: $('end'), endTitle: $('endTitle'), endSub: $('endSub'),
+    stage: $('stage'), board: $('board'), time: $('time'), best: $('best'), left: $('left'), modes: $('modes'),
+    menuBtn: $('menuBtn'), newBtn: $('newBtn'), end: $('end'), endTitle: $('endTitle'), endSub: $('endSub'),
     againBtn: $('againBtn'), closeEndBtn: $('closeEndBtn'), tip: $('tip'),
+    confirm: $('confirm'), confirmTitle: $('confirmTitle'), confirmYes: $('confirmYes'), confirmNo: $('confirmNo'),
   };
 
   let g = null; // current game
@@ -181,7 +182,7 @@
   // ---------- clock ----------
   const elapsed = () => g.elapsed + (g.runAt ? performance.now() - g.runAt : 0);
   function startClock() {
-    if (g.runAt || g.status !== 'playing' || document.hidden) return;
+    if (g.runAt || g.status !== 'playing' || document.hidden || paused()) return;
     g.runAt = performance.now();
     clearInterval(tick);
     tick = setInterval(showTime, 250); // display ticker only, no data fetch
@@ -226,7 +227,6 @@
   function newGame(d) {
     if (g) stopClock();
     g = makeGame(d);
-    store.set('diff', d);
     store.del('game');
     el.end.hidden = true;
     cursor = Math.floor(g.rows / 2) * g.cols + Math.floor(g.cols / 2);
@@ -245,9 +245,6 @@
   const fromDisp = (dr, dc) => (view.tr ? dc * g.cols + dr : dr * g.cols + dc);
 
   function layout(force) {
-    // Header controls wrap below the title on narrow screens; centre them when they do.
-    el.bar.classList.remove('wrapped');
-    el.bar.classList.toggle('wrapped', el.controls.offsetTop > el.bar.firstElementChild.offsetTop + 4);
     const cs = getComputedStyle(el.stage);
     const W = el.stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const H = el.stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
@@ -322,7 +319,6 @@
   }
 
   function syncControls() {
-    for (const b of el.diffs.children) b.setAttribute('aria-checked', String(b.dataset.d === g.d));
     for (const b of el.modes.children) b.setAttribute('aria-checked', String(b.dataset.m === mode));
   }
 
@@ -408,8 +404,9 @@
   }
 
   document.addEventListener('keydown', (e) => {
-    if (!el.help.hidden) {
-      if (e.key === 'Escape') closeHelp();
+    if (menu.open) return; // the menu handles its own keys (Esc resumes)
+    if (!el.confirm.hidden) {
+      if (e.key === 'Escape') keepPlaying();
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -432,15 +429,14 @@
     }
     if (k === 'f' || k === 'F') { if (el.end.hidden) { kb = true; act(cursor, 'flag'); } return; }
     if (k === 'n' || k === 'N') { newGame(g.d); return; }
-    if (k === '?' || k === 'h' || k === 'H') { openHelp(); return; }
-    if (k === 'Escape' && !el.end.hidden) { el.end.hidden = true; }
+    if (k === '?' || k === 'h' || k === 'H') { openMenu(true); return; }
+    if (k === 'Escape') {
+      if (!el.end.hidden) el.end.hidden = true;
+      else openMenu();
+    }
   });
 
   // ---------- controls ----------
-  el.diffs.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (b && DIFFS[b.dataset.d]) newGame(b.dataset.d);
-  });
   el.modes.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -452,25 +448,67 @@
   el.againBtn.addEventListener('click', () => newGame(g.d));
   el.closeEndBtn.addEventListener('click', () => { el.end.hidden = true; el.newBtn.focus({ preventScroll: true }); });
 
-  let helpReturn = null;
-  function openHelp() {
-    helpReturn = document.activeElement;
-    el.help.hidden = false;
-    el.helpClose.focus();
-    if (g.runAt) { stopClock(); g.pausedForHelp = true; }
+  el.menuBtn.addEventListener('click', () => openMenu());
+
+  // ---------- menu ----------
+  const paused = () => menu.open || !el.confirm.hidden;
+  function blurActive() {
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   }
-  function closeHelp() {
-    el.help.hidden = true;
-    store.set('seenHelp', true);
-    if (g.pausedForHelp) { g.pausedForHelp = false; startClock(); }
-    if (helpReturn && helpReturn.focus) helpReturn.focus({ preventScroll: true });
+  function openMenu(howTo = false) {
+    endPress();
+    stopClock();
+    menu.show();
+    if (howTo) menu.el.querySelector('.sm-how').open = true;
   }
-  el.helpBtn.addEventListener('click', openHelp);
-  el.helpClose.addEventListener('click', closeHelp);
-  el.help.addEventListener('click', (e) => { if (e.target === el.help) closeHelp(); });
+  function resumeGame() {
+    blurActive();
+    startClock();
+  }
+  // Play from the menu: a game that has been dug into asks before it is thrown away.
+  let pendingDiff = 'easy';
+  function play(opts) {
+    const d = DIFFS[opts.difficulty] ? opts.difficulty : 'easy';
+    if (g.status !== 'playing') { newGame(d); blurActive(); return; }
+    pendingDiff = d;
+    el.confirmTitle.textContent = `Start a new ${DIFFS[d].label} game?`;
+    el.confirm.hidden = false;
+    el.confirmYes.focus({ preventScroll: true });
+  }
+  function keepPlaying() {
+    el.confirm.hidden = true;
+    resumeGame();
+  }
+  el.confirmYes.addEventListener('click', () => { el.confirm.hidden = true; newGame(pendingDiff); blurActive(); });
+  el.confirmNo.addEventListener('click', keepPlaying);
+  el.confirm.addEventListener('click', (e) => { if (e.target === el.confirm) keepPlaying(); });
+
+  const menu = startMenu({
+    emoji: '💣', title: 'Mines', tagline: 'Clear the field using the numbers. One wrong tap and it\'s over.',
+    options: [{
+      key: 'difficulty', label: 'Difficulty', value: DIFFS[store.get('diff', 'easy')] ? store.get('diff', 'easy') : 'easy',
+      choices: Object.entries(DIFFS).map(([value, d]) => ({ value, label: d.label })),
+    }],
+    best: (o) => {
+      const b = store.get(`best.${o.difficulty}`, null);
+      const { label, rows, cols, mines } = DIFFS[o.difficulty];
+      return `${label}: ${rows}×${cols}, ${mines} mines · ${b == null ? 'no best yet' : `best ${fmt(b)}`}`;
+    },
+    howTo: [
+      'Dig every square that has no mine. Your first dig is always safe.',
+      'A number shows how many of the 8 squares around it hide a mine.',
+      'Flag a mine: right-click, long-press, or switch the bottom toggle to Flag.',
+      'Tap a number whose mines are all flagged to dig the rest around it.',
+      'Keys: arrows move, Space digs, F flags, N new game, Esc menu.',
+    ],
+    onPlay: play,
+    canResume: () => live() && !g.fresh,
+    onResume: resumeGame,
+    storageKey: KEY + 'menu',
+  });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { stopClock(); save(); } else if (g.status === 'playing' && el.help.hidden) startClock();
+    if (document.hidden) { stopClock(); save(); } else startClock();
   });
   window.addEventListener('pagehide', save);
   new ResizeObserver(() => layout(false)).observe(el.stage);
@@ -479,18 +517,18 @@
   el.tip.textContent = touchFirst ? 'Long-press to flag' : 'Right-click to flag';
 
   // ---------- start ----------
+  // A saved game waits behind the menu (Resume); otherwise a board for the chosen difficulty does.
   if (restore()) {
     cursor = Math.floor(g.rows / 2) * g.cols + Math.floor(g.cols / 2);
     syncControls();
     showBest();
     layout(true);
-    startClock();
     showTime();
   } else {
-    const d = store.get('diff', 'easy');
-    newGame(DIFFS[d] ? d : 'easy');
+    newGame(menu.options().difficulty);
+    g.fresh = true; // nothing to resume until a game is started from the menu
   }
-  if (!store.get('seenHelp', false)) openHelp();
+  menu.show();
 
   // Small hook for automated tests and the curious.
   window.__mines = {

@@ -1,4 +1,5 @@
-'use strict';
+import { startMenu } from '/solo/common/menu.js';
+
 (() => {
   // ---------- storage ----------
   const KEY = 'gn.solo.snake.';
@@ -30,16 +31,14 @@
   const canvas = $('board');
   const ctx = canvas.getContext('2d');
   const el = {
-    score: $('score'), best: $('best'), pauseBtn: $('pauseBtn'), overlay: $('overlay'),
-    kicker: $('panelKicker'), title: $('panelTitle'), result: $('result'), resScore: $('resScore'),
-    resBest: $('resBest'), newBest: $('newBest'), modes: $('modes'), modeDesc: $('modeDesc'),
-    startBtn: $('startBtn'), restartBtn: $('restartBtn'), howto: $('howto'), dpad: $('dpad'),
-    dpadBtn: $('dpadBtn'), newBtn: $('newBtn'), modeTag: $('modeTag'),
+    score: $('score'), best: $('best'), menuBtn: $('menuBtn'), newBtn: $('newBtn'), modeTag: $('modeTag'),
+    overlay: $('overlay'), kicker: $('panelKicker'), title: $('panelTitle'), resScore: $('resScore'),
+    resBest: $('resBest'), newBest: $('newBest'), againBtn: $('againBtn'), overMenuBtn: $('overMenuBtn'), dpad: $('dpad'),
   };
 
   // ---------- state ----------
-  let mode = MODES[store.get('mode', 'walls')] ? store.get('mode', 'walls') : 'walls';
-  let state = 'ready'; // ready | playing | paused | over
+  let mode = 'walls'; // set from the menu at boot
+  let state = 'ready'; // ready | playing | paused (menu open mid-game) | over
   let cols = SHORT_SIDE, rows = SHORT_SIDE;
   let snake = [], dir = 'right', queue = [], food = null, score = 0, tickMs = BASE_TICK;
   let acc = 0, lastT = 0, raf = 0, frozen = false, cell = 16, dpr = 1, overAt = 0;
@@ -146,7 +145,7 @@
     if (isBest) store.set('best.' + mode, score);
     updateHud();
     draw(performance.now());
-    showPanel('over', { isBest, won });
+    showOver({ isBest, won });
     if (navigator.vibrate && !won) { try { navigator.vibrate(60); } catch { /* ignore */ } }
   }
 
@@ -154,6 +153,7 @@
   function start() {
     reset();
     state = 'playing';
+    menu.hide();
     hidePanel();
     blurActive();
     startLoop();
@@ -165,13 +165,14 @@
     state = 'paused';
     stopLoop();
     draw(performance.now());
-    showPanel('paused');
     updateHud();
+    menu.show();
   }
 
   function resume() {
     if (state !== 'paused') return;
     state = 'playing';
+    menu.hide();
     hidePanel();
     blurActive();
     startLoop();
@@ -205,47 +206,37 @@
     el.score.textContent = score;
     el.best.textContent = Math.max(bestOf(mode), state === 'over' ? 0 : score);
     el.modeTag.textContent = mode === 'wrap' ? 'Wrap' : 'Walls';
-    const canPause = state === 'playing' || state === 'paused';
-    el.pauseBtn.disabled = !canPause;
-    el.pauseBtn.classList.toggle('paused', state === 'paused');
-    el.pauseBtn.setAttribute('aria-label', state === 'paused' ? 'Resume' : 'Pause');
-    for (const b of el.modes.querySelectorAll('.mode')) b.setAttribute('aria-checked', String(b.dataset.mode === mode));
-    el.modeDesc.textContent = MODES[mode];
   }
 
-  function showPanel(kind, info = {}) {
+  // Game-over card; the start/pause screen is the shared menu.
+  function showOver(info) {
     el.overlay.hidden = false;
-    const over = kind === 'over', paused = kind === 'paused';
-    el.kicker.textContent = over ? (info.won ? 'Board cleared' : 'Game over') : paused ? 'Paused' : 'Solo game';
-    el.title.textContent = over ? (info.won ? 'You filled it!' : 'Ouch!') : paused ? 'Take a breather' : 'Snake';
-    el.result.hidden = !over;
+    el.kicker.textContent = info.won ? 'Board cleared' : 'Game over';
+    el.title.textContent = info.won ? 'You filled it!' : 'Ouch!';
     el.resScore.textContent = score;
     el.resBest.textContent = bestOf(mode);
-    el.newBest.hidden = !(over && info.isBest);
-    el.modes.hidden = paused;
-    el.modeDesc.hidden = paused;
-    el.howto.hidden = over;
-    el.startBtn.textContent = over ? 'Play again' : paused ? 'Resume' : 'Start';
-    el.restartBtn.hidden = !paused;
-    el.overlay.dataset.kind = kind;
-    updateHud();
-    if (!matchMedia('(pointer: coarse)').matches) el.startBtn.focus({ preventScroll: true });
+    el.newBest.hidden = !info.isBest;
+    if (!matchMedia('(pointer: coarse)').matches) el.againBtn.focus({ preventScroll: true });
   }
   function hidePanel() { el.overlay.hidden = true; }
 
+  // Mode changes apply between games only; mid-game (paused) the menu's choice waits for Play.
   function setMode(m) {
     if (!MODES[m] || state === 'playing' || state === 'paused') return;
     mode = m;
-    store.set('mode', m);
-    if (state === 'over') { state = 'ready'; reset(); showPanel('ready'); }
+    if (state === 'over') { state = 'ready'; hidePanel(); reset(); }
     updateHud();
+    draw(performance.now());
   }
 
   function setDpad(on) {
     el.dpad.hidden = !on;
-    el.dpadBtn.setAttribute('aria-pressed', String(on));
-    store.set('dpad', on);
     requestAnimationFrame(fitCanvas);
+  }
+
+  function openMenu() {
+    if (state === 'playing') pause();
+    else menu.show();
   }
 
   // ---------- drawing ----------
@@ -363,9 +354,12 @@
       return;
     }
     if (e.key === ' ' || e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+      // Space on a focused menu button presses that button instead.
+      const onButton = e.key === ' ' && e.target.closest && e.target.closest('button, a, summary');
       if (state === 'playing') { e.preventDefault(); pause(); }
-      else if (state === 'paused' && e.key !== 'Escape') { e.preventDefault(); resume(); }
+      else if (state === 'paused' && e.key !== 'Escape' && !onButton) { e.preventDefault(); resume(); }
       else if ((state === 'ready' || state === 'over') && e.key === ' ' && e.target === document.body) { e.preventDefault(); start(); }
+      else if (state === 'over' && e.key === 'Escape' && !menu.open) openMenu();
       return;
     }
     if (e.key === 'Enter' && (state === 'ready' || state === 'over') && e.target === document.body) {
@@ -401,18 +395,10 @@
   });
   el.dpad.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  el.startBtn.addEventListener('click', () => (state === 'paused' ? resume() : start()));
-  el.restartBtn.addEventListener('click', start);
-  el.newBtn.addEventListener('click', () => {
-    if (state === 'playing') { pause(); return; }
-    state = 'ready'; reset(); showPanel('ready');
-  });
-  el.pauseBtn.addEventListener('click', () => (state === 'playing' ? pause() : resume()));
-  el.modes.addEventListener('click', (e) => {
-    const b = e.target.closest('.mode');
-    if (b) setMode(b.dataset.mode);
-  });
-  el.dpadBtn.addEventListener('click', () => setDpad(el.dpad.hidden));
+  el.againBtn.addEventListener('click', start);
+  el.overMenuBtn.addEventListener('click', openMenu);
+  el.newBtn.addEventListener('click', start); // quick restart, same mode
+  el.menuBtn.addEventListener('click', openMenu);
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('blur', () => pause());
@@ -428,10 +414,38 @@
     });
   }).observe(stage);
 
+  // ---------- menu ----------
+  const legacyMode = store.get('mode', 'walls');
+  const menu = startMenu({
+    emoji: '🐍', title: 'Snake', tagline: 'Eat, grow, and don\'t bite yourself. It only gets faster.',
+    options: [
+      { key: 'mode', label: 'Mode', value: MODES[legacyMode] ? legacyMode : 'walls',
+        choices: [{ value: 'walls', label: 'Walls' }, { value: 'wrap', label: 'Wrap' }] },
+      { key: 'dpad', label: 'On-screen D-pad', value: store.get('dpad', matchMedia('(pointer: coarse)').matches) ? 'on' : 'off',
+        choices: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
+    ],
+    best: (o) => `Best in ${o.mode === 'wrap' ? 'Wrap' : 'Walls'}: ${bestOf(o.mode)}`,
+    howTo: [
+      'Eat the berries to grow. Each one speeds you up a little.',
+      'Don\'t run into yourself (or the walls, in Walls mode).',
+      'Steer with arrow keys or WASD, swipe on the board, or use the D-pad.',
+      'Space, P or Esc pauses and opens this menu.',
+    ],
+    onPlay: (o) => { mode = MODES[o.mode] ? o.mode : 'walls'; start(); },
+    onOption: (key, value) => {
+      if (key === 'mode') setMode(value);
+      if (key === 'dpad') setDpad(value === 'on');
+    },
+    canResume: () => state === 'paused',
+    onResume: resume,
+    storageKey: KEY + 'menu',
+  });
+
   // ---------- boot ----------
-  setDpad(store.get('dpad', matchMedia('(pointer: coarse)').matches));
+  mode = MODES[menu.options().mode] ? menu.options().mode : 'walls';
+  setDpad(menu.options().dpad === 'on');
   reset();
-  showPanel('ready');
+  menu.show();
 
   // small hook for automated tests
   window.__snake = {

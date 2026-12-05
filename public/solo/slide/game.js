@@ -1,4 +1,5 @@
-'use strict';
+import { startMenu } from '/solo/common/menu.js';
+
 (() => {
   // ---------- storage ----------
   const KEY = 'gn.solo.slide.';
@@ -16,17 +17,16 @@
   const $ = (id) => document.getElementById(id);
   const el = {
     stage: $('stage'), board: $('board'), confetti: $('confetti'), moves: $('moves'), time: $('time'), best: $('best'),
-    overlay: $('overlay'), kicker: $('panelKicker'), title: $('panelTitle'), result: $('result'),
-    resMoves: $('resMoves'), resTime: $('resTime'), pbMoves: $('pbMoves'), pbTime: $('pbTime'), resBest: $('resBest'),
-    intro: $('intro'), startBtn: $('startBtn'), closeBtn: $('closeBtn'), howto: $('howto'),
-    sizes: $('sizes'), newBtn: $('newBtn'),
+    overlay: $('overlay'), kicker: $('panelKicker'), resMoves: $('resMoves'), resTime: $('resTime'),
+    pbMoves: $('pbMoves'), pbTime: $('pbTime'), resBest: $('resBest'), againBtn: $('againBtn'), closeBtn: $('closeBtn'),
+    menuBtn: $('menuBtn'), newBtn: $('newBtn'),
   };
   const inner = document.createElement('div');
   inner.className = 'inner';
   el.board.appendChild(inner);
 
   // ---------- state ----------
-  let n = SIZES.includes(store.get('size', 4)) ? store.get('size', 4) : 4;
+  let n = 4;               // board size; set from the menu at boot
   let tiles = [];          // tiles[pos] = tile number, 0 = gap
   let tileEls = [];        // tileEls[number] = element
   let state = 'ready';     // ready | playing | won
@@ -124,7 +124,6 @@
     el.time.textContent = fmt(timeMs());
     const b = bestFor(n);
     el.best.textContent = b ? `${b.moves} · ${fmt(b.ms)}` : '–';
-    for (const s of el.sizes.querySelectorAll('.size')) s.setAttribute('aria-checked', String(Number(s.dataset.n) === n));
   }
 
   // ---------- moves ----------
@@ -164,7 +163,6 @@
   // ---------- game flow ----------
   function newGame(size = n) {
     n = size;
-    store.set('size', n);
     build();
     tiles = shuffled(n);
     moves = 0;
@@ -178,9 +176,12 @@
     blurActive();
   }
 
+  // The solved board for a size, shown behind the menu until Play.
   function showSolved(size) {
     n = size;
-    store.set('size', n);
+    hidePanel();
+    el.board.classList.remove('won');
+    stopConfetti();
     build();
     tiles = solvedArr(n);
     moves = 0;
@@ -207,34 +208,22 @@
     confetti();
     setTimeout(() => {
       if (state !== 'won') return;
-      showPanel('won', { ms, best, pbMoves: pbMoves && !!prev, pbTime: pbTime && !!prev, first: !prev });
+      showWon({ ms, best, pbMoves: pbMoves && !!prev, pbTime: pbTime && !!prev, first: !prev });
     }, 750);
   }
 
-  function showPanel(kind, info = {}) {
-    const won = kind === 'won';
+  // Solved card; the start screen is the shared menu.
+  function showWon(info) {
     el.overlay.hidden = false;
-    el.overlay.dataset.kind = kind;
-    el.kicker.textContent = won ? `${n}×${n} solved` : 'Solo puzzle';
-    el.title.textContent = won ? 'Solved!' : 'Slide';
-    el.result.hidden = !won;
-    el.intro.hidden = won;
-    el.howto.hidden = won;
-    el.closeBtn.hidden = !won;
-    el.startBtn.textContent = won ? 'Play again' : 'Shuffle & start';
-    if (won) {
-      el.resMoves.textContent = moves;
-      el.resTime.textContent = fmt(info.ms);
-      el.pbMoves.hidden = !info.pbMoves;
-      el.pbTime.hidden = !info.pbTime;
-      el.resBest.hidden = false;
-      el.resBest.textContent = info.first
-        ? `First ${n}×${n} solve. That's your record to beat.`
-        : `Best ${n}×${n}: ${info.best.moves} moves · ${fmt(info.best.ms)}`;
-    } else {
-      el.resBest.hidden = true;
-    }
-    if (!matchMedia('(pointer: coarse)').matches) el.startBtn.focus({ preventScroll: true });
+    el.kicker.textContent = `${n}×${n} solved`;
+    el.resMoves.textContent = moves;
+    el.resTime.textContent = fmt(info.ms);
+    el.pbMoves.hidden = !info.pbMoves;
+    el.pbTime.hidden = !info.pbTime;
+    el.resBest.textContent = info.first
+      ? `First ${n}×${n} solve. That's your record to beat.`
+      : `Best ${n}×${n}: ${info.best.moves} moves · ${fmt(info.best.ms)}`;
+    if (!matchMedia('(pointer: coarse)').matches) el.againBtn.focus({ preventScroll: true });
   }
   function hidePanel() { el.overlay.hidden = true; }
 
@@ -322,33 +311,62 @@
     w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right',
   };
   document.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || menu.open) return; // the menu handles its own keys (Esc resumes)
+    if (e.key === 'Escape') { openMenu(); return; }
     const d = KEYS[e.key];
     if (d && state === 'playing') { e.preventDefault(); push(d); return; }
     if (d) e.preventDefault();
     if (e.key === 'Enter' && state !== 'playing' && e.target === document.body) { e.preventDefault(); newGame(); }
   });
 
-  el.startBtn.addEventListener('click', () => newGame());
+  el.againBtn.addEventListener('click', () => newGame());
   el.closeBtn.addEventListener('click', hidePanel);
   el.newBtn.addEventListener('click', () => { if (abandonOk()) newGame(); });
-  el.sizes.addEventListener('click', (e) => {
-    const b = e.target.closest('.size');
-    if (!b) return;
-    const size = Number(b.dataset.n);
-    if (!SIZES.includes(size) || (size === n && state === 'ready')) return;
-    if (state === 'ready') showSolved(size);
-    else if (abandonOk()) newGame(size);
-  });
+  el.menuBtn.addEventListener('click', openMenu);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) runClock(false);
-    else if (state === 'playing' && moves > 0) runClock(true);
+    else resumeClock();
+  });
+
+  // ---------- menu ----------
+  function openMenu() {
+    runClock(false);
+    menu.show();
+  }
+  function resumeClock() {
+    if (state === 'playing' && moves > 0 && !menu.open) runClock(true);
+  }
+  const legacySize = store.get('size', 4);
+  const menu = startMenu({
+    emoji: '🧩', title: 'Slide', tagline: 'Slide the numbered tiles back into order in as few moves as you can.',
+    options: [{
+      key: 'size', label: 'Board size', value: SIZES.includes(legacySize) ? legacySize : 4,
+      choices: SIZES.map((size) => ({ value: size, label: `${size}×${size}` })),
+    }],
+    best: (o) => {
+      const b = bestFor(o.size);
+      return b ? `Best ${o.size}×${o.size}: ${b.moves} moves · ${fmt(b.ms)}` : `No ${o.size}×${o.size} record yet`;
+    },
+    howTo: [
+      'Put the tiles back in order, with the gap in the bottom-right corner.',
+      'Tap a tile in line with the gap to slide it (and any tiles between) into the gap.',
+      'Or swipe, or use arrow keys / WASD: the tile next to the gap moves that way.',
+      'The clock starts with your first move. Fewest moves and fastest time are saved per size.',
+    ],
+    onPlay: (o) => {
+      if (!abandonOk()) { resumeClock(); return; }
+      newGame(SIZES.includes(o.size) ? o.size : 4);
+    },
+    onOption: (key, size) => { if (state !== 'playing') showSolved(size); }, // preview the size between games
+    canResume: () => state === 'playing',
+    onResume: resumeClock,
+    storageKey: KEY + 'menu',
   });
 
   // ---------- boot ----------
-  showSolved(n);
-  showPanel('ready');
+  showSolved(SIZES.includes(menu.options().size) ? menu.options().size : 4);
+  menu.show();
 
   // small hook for automated tests
   window.__slide = {
