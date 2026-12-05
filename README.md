@@ -1,13 +1,13 @@
 # Game Night
 
-Party games played on each person's own device. There is no TV or host screen.
-Whoever starts a room signs in through Authelia and runs the game from their own
-phone or computer. They share one invite link (`games.example.com/ABCD`), and
-guests join from it without an account.
+Self-hosted party games played on each person's own device. There is no TV or host
+screen. Whoever starts a room signs in (OpenID Connect, tested with Authelia) and
+runs the game from their own phone or computer. They share one invite link
+(`https://your-site/ABCD`), and guests join from it without an account.
 
 | Game | Players | What it is |
 |---|---|---|
-| 🗝️ Word Heist | 4–12 | Two crews and clue-givers. Team word-guessing rules (9/8/7 neutral + 1 alarm, clue = one word + number, N+1 guesses, 0/∞ = unlimited). The host picks the board: **Custom** (players type the 25 words, split evenly) or **Random** (dealt from the word bank, no typing). |
+| 🗝️ Word Heist | 4–12 | Two crews, each with a clue-giver who knows which of the 25 words are theirs (9/8/7 neutral + 1 alarm; a clue is one word + a number; N+1 guesses, 0/∞ = unlimited). The host picks the board: **Custom** (players type the 25 words, split evenly) or **Random** (dealt from the word bank, no typing). |
 | 🎤 Punchline | 3–10 | Everyone answers a prompt, then votes for the funniest. |
 | 🕵️ Fakeout | 2–10 | Write fake meanings for real obscure words, then find the real one. |
 | 🧠 Same Brain | 3–12 | Score by matching what everyone else answers. |
@@ -20,7 +20,7 @@ Team games colour each player's name with their team colour (`colorFor` in the g
 
 The home page is two buttons: **Play together** (`/#together`: the room games, the room-code box and sign-in) and **Play solo** (`/#solo`). Games listed in `config/links.json` appear under both lists.
 
-**Play solo** (sign-in required, like starting a room: `server.js` redirects signed-out visitors of `/solo/*` to Authelia; static pages in `public/solo/<id>/`, listed from `games/solo.js`; bests in localStorage):
+**Play solo** (sign-in required, like starting a room: `server.js` redirects signed-out visitors of `/solo/*` to sign-in; static pages in `public/solo/<id>/`, listed from `games/solo.js`; bests in localStorage):
 
 | Game | What it is |
 |---|---|
@@ -37,24 +37,35 @@ Every solo game opens on the shared start menu (`public/solo/common/menu.js` + `
 - City maps are files in `public/solo/transit/maps/cities/` (`<id>.json` + `index.json`), built from OpenStreetMap by `tools/citymaps/` (see its README; © OpenStreetMap contributors).
 - Community maps: the editor at `/solo/transit/editor/` publishes to `/api/transit/maps` (signed-in players; JSON same-origin writes only; only the maker can edit or delete). They are stored in `data/transit-maps.json` on the `./data` volume. To take a map down by hand, stop the container and remove it from that file.
 
-## Route
+## Deploy
 
-DNS → reverse-proxy (Nginx Proxy Manager) → `http://192.0.2.10:6200` → container `game-night` (:8080).
+Needs Docker with Compose, a reverse proxy with HTTPS that passes WebSockets, and an
+OpenID Connect provider for sign-in.
 
-**reverse-proxy proxy host settings:**
-- Domain: `games.example.com`. Scheme `http`, forward host `192.0.2.10`, port `6200`.
-- **Websockets Support: ON.** Every game runs over a WebSocket.
-- SSL: request a Let's Encrypt cert, with Force SSL and HTTP/2.
-- Do not put an Authelia forward-auth on this host. Guests must reach the invite pages. The app does its own sign-in for whoever starts a room.
+1. `cp .env.example .env && chmod 600 .env`, then fill it in:
+   - `PUBLIC_URL`: the site's address, e.g. `https://games.example.com`.
+   - `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`: the sign-in client.
+   - `SESSION_SECRET`: 32+ random characters (`openssl rand -hex 32`); it signs the session cookie.
+   - `HOST_PORT`: the port Docker publishes (default 8080).
+2. `mkdir -p data`: community maps are stored here (owned by uid 1000, the container's `node` user).
+3. `docker compose up -d --build`.
+4. Point the reverse proxy at `http://<docker-host>:<HOST_PORT>` with **WebSocket support on**.
+   Every game runs over a WebSocket. Do not put a forward-auth gate in front of the site:
+   guests must reach the invite pages, and the app does its own sign-in.
 
-## Sign-in (Authelia OIDC)
+Server-specific settings (`extra_hosts` so the container can reach the provider,
+labels, networks) go in `docker-compose.override.yml`, which Compose merges in and
+git ignores.
 
-- **Client:** `game-night`, confidential, PKCE S256, `one_factor`. Callback `https://games.example.com/auth/callback`. Any Authelia user may start rooms.
-- **Registration:** a one-time sudo step, because `config/authelia` is root-owned:
-  `sudo ~/game-night/deploy/register-authelia-client.sh`
-  It backs up `configuration.yml`, adds the client, validates the config, and restarts Authelia.
-- **Secrets:** `.env` (mode 600, not in git) holds `SESSION_SECRET` (signs the session cookie) and `OIDC_CLIENT_SECRET` (the plain value of the Authelia client secret).
-- **Token exchange:** the container resolves `auth.example.com` to the proxy host's private IP (`extra_hosts`).
+## Sign-in (OpenID Connect)
+
+- **Client:** confidential, authorization code with PKCE S256. Callback
+  `<PUBLIC_URL>/auth/callback`; scopes `openid profile email`. Any user the provider
+  lets in may start rooms and play solo games.
+- **Authelia:** `deploy/register-authelia-client.sh` adds the client for you. It backs up
+  `configuration.yml`, inserts the client, validates the config and restarts Authelia:
+  `sudo AUTHELIA_CONFIG=/path/to/authelia/configuration.yml ./deploy/register-authelia-client.sh`
+- Sessions are stateless HMAC-signed cookies (`HttpOnly`, `SameSite=Lax`, `Secure` on https).
 
 ## How it works
 
@@ -83,10 +94,26 @@ DNS → reverse-proxy (Nginx Proxy Manager) → `http://192.0.2.10:6200` → con
 ## Run / update / test
 
 ```bash
-cd ~/game-night
-mkdir -p data                                                # first time only: community maps live here (owned by your user, uid 1000)
-docker compose up -d --build                                  # deploy (excluded from WUD; built locally)
-set -a; . ./.env; set +a; node test/smoke.js ws://localhost:6200   # bots play every game end to end
+docker compose up -d --build                                   # deploy or update
+set -a; . ./.env; set +a; node test/smoke.js ws://localhost:${HOST_PORT:-8080}   # bots play every game end to end
 ```
 
+For local development without Docker: `npm ci`, then
+`set -a; . ./.env; set +a; PORT=18080 node server.js` and `node test/smoke.js` (the
+smoke test defaults to `ws://localhost:18080`).
+
 Rooms live in memory. A restart closes open rooms; players see "server restarting" and can rejoin new rooms.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) to report a vulnerability privately.
+
+## License
+
+Code: [MIT](LICENSE).
+
+Map data: the city maps in `public/solo/transit/maps/cities/` are derived from
+[OpenStreetMap](https://www.openstreetmap.org/copyright) data, © OpenStreetMap
+contributors, available under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/). The list of
+cities comes from Wikipedia's "List of metro systems" (CC BY-SA).

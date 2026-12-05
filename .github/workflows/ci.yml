@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Smoke test (bots play every game over WebSockets)
+        run: |
+          # throwaway values that exist only for this run
+          SESSION_SECRET="$(openssl rand -hex 32)"
+          OIDC_CLIENT_SECRET="$(openssl rand -hex 16)"
+          export SESSION_SECRET OIDC_CLIENT_SECRET
+          export PUBLIC_URL=http://localhost:18080 OIDC_ISSUER=http://localhost:9 PORT=18080 DATA_DIR="$RUNNER_TEMP/data"
+          node server.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 50); do curl -sf http://localhost:18080/healthz >/dev/null && break; sleep 0.2; done
+          node test/smoke.js ws://localhost:18080 || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -t game-night:ci .

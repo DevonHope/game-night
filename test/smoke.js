@@ -1,7 +1,7 @@
 'use strict';
 // Plays every game start to finish over real WebSockets with bot players.
-// Usage: SESSION_SECRET=… OIDC_CLIENT_SECRET=… node test/smoke.js [baseUrl]
-// (same secrets as the server under test; default ws://localhost:18080)
+// Usage: set -a; . ./.env; set +a; node test/smoke.js [baseUrl]
+// (same settings as the server under test; default ws://localhost:18080)
 const WebSocket = require('ws');
 const assert = require('assert');
 

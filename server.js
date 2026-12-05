@@ -166,7 +166,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { Location: `/auth/login?next=${encodeURIComponent(p + url.search)}`, 'Cache-Control': 'no-store' });
       return res.end();
     }
-    // games.example.com/ABCD -> join room ABCD
+    // /ABCD -> join room ABCD
     const m = p.match(/^\/([A-Za-z]{4})\/?$/);
     if (m) {
       res.writeHead(302, { Location: `/play.html?code=${m[1].toUpperCase()}` });
@@ -181,7 +181,7 @@ const server = http.createServer(async (req, res) => {
 
 function handle(ws, msg) {
   if (msg.t === 'create') {
-    // Starting a room needs an Authelia sign-in; the creator becomes its admin.
+    // Starting a room needs a sign-in; the creator becomes its admin.
     if (!ws.user) return send(ws, { t: 'error', fatal: true, reason: 'auth', msg: 'Sign in to start a game.' });
     const def = GAMES[msg.game];
     if (!def) return send(ws, { t: 'error', fatal: true, reason: 'nogame', msg: 'Unknown game.' });

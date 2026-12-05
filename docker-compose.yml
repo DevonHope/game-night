@@ -1,22 +1,15 @@
-# Game Night
-# Route: DNS -> reverse-proxy (Nginx Proxy Manager, Websockets ON) -> this host :6200
+# Game Night. Settings and secrets come from .env (copy .env.example, chmod 600).
+# Put anything specific to your server (extra_hosts, labels, networks) in
+# docker-compose.override.yml, which Compose merges in and git ignores.
 services:
   game-night:
     build: .
     image: game-night:local
     container_name: game-night
     restart: unless-stopped
-    env_file: .env # SESSION_SECRET, OIDC_CLIENT_SECRET (mode 600, not in git)
-    environment:
-      - PUBLIC_URL=https://games.example.com
-      - OIDC_ISSUER=https://auth.example.com
-      - OIDC_CLIENT_ID=game-night
-    extra_hosts:
-      - "auth.example.com:192.0.2.20" # reach Authelia over the private network for the token exchange
+    env_file: .env
     ports:
-      - "6200:8080"
+      - "${HOST_PORT:-8080}:8080"
     volumes:
       - ./config/links.json:/app/config/links.json:ro
       - ./data:/app/data # community maps for Transit Lines (create it as your user before the first start)
-    labels:
-      - wud.watch=false # built locally
