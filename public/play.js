@@ -437,10 +437,27 @@ const VIEWS = {
       v.amCaptain && h('p', { class: 'muted center' }, "You're your crew's clue-giver: you'll see the secret key."),
       v.problem && h('p', { class: 'warn center' }, v.problem),
       m.me.controls
-        ? h('div', { class: 'row' },
-          h('button', { class: 'btn', onclick: () => input({ action: 'shuffle' }) }, 'Shuffle crews'),
-          h('button', { class: 'btn primary big', disabled: !!v.problem, onclick: () => input({ action: 'go' }) }, 'Crews are set — add words'))
-        : h('p', { class: 'waiting' }, `Waiting for ${m.admin} to lock the crews…`),
+        ? [
+          h('fieldset', { class: 'board-mode' },
+            h('legend', null, 'Board words'),
+            h('div', { class: 'seg' }, [
+              ['custom', 'Custom', 'Everyone types some in'],
+              ['random', 'Random', 'Dealt from the word bank'],
+            ].map(([mode, label, note]) => h('button', {
+              type: 'button', 'aria-pressed': String(v.boardMode === mode),
+              onclick: () => input({ action: 'board', mode }),
+            }, h('b', null, label), h('span', null, note))))),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn', onclick: () => input({ action: 'shuffle' }) }, 'Shuffle crews'),
+            h('button', { class: 'btn primary big', disabled: !!v.problem, onclick: () => input({ action: 'go' }) },
+              v.boardMode === 'random' ? 'Crews are set — deal the board' : 'Crews are set — add words')),
+        ]
+        : [
+          h('p', { class: 'muted center' }, v.boardMode === 'random'
+            ? 'Board: random words from the word bank.'
+            : 'Board: custom. Everyone types in some of the words.'),
+          h('p', { class: 'waiting' }, `Waiting for ${m.admin} to lock the crews…`),
+        ],
     ];
   },
 

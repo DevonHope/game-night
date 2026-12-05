@@ -61,7 +61,7 @@ async function guestCannotCreate() {
   console.log('✓ starting a room needs a sign-in');
 }
 
-async function play(gameId, nPlayers) {
+async function play(gameId, nPlayers, { board = 'custom' } = {}) {
   const admin = new Client('P0');
   await admin.open(signedIn);
   admin.send({ t: 'create', game: gameId, name: 'Bot 0' });
@@ -120,7 +120,10 @@ async function play(gameId, nPlayers) {
         p.send({ t: 'input', value: { edge: free[Math.floor(Math.random() * free.length)] } });
       }
       else if (v.type === 'choice') p.send({ t: 'input', value: v.choices.find((c) => !c.disabled).id });
-      else if (v.type === 'teams' && s.me.controls && !v.problem) p.send({ t: 'input', value: { action: 'go' } });
+      else if (v.type === 'teams' && s.me.controls && !v.problem) {
+        if (v.boardMode !== board) p.send({ t: 'input', value: { action: 'board', mode: board } });
+        else p.send({ t: 'input', value: { action: 'go' } });
+      }
       else if (v.type === 'words' && v.mine.length < v.quota) {
         if (p === admin) p.send({ t: 'input', value: { action: 'random' } });
         else p.send({ t: 'input', value: { action: 'word', word: `W${wordCounter++}X` } });
@@ -205,7 +208,29 @@ async function heistRules() {
     assert.equal(g.winner, t);
     room.clearTimer();
   }
-  console.log('✓ wordheist rules: even word split, 9/8/7/1 key, clue checks, hidden key, alarm, win from 2 left');
+  // Random board: only the host picks it, and the board is dealt straight from the word bank.
+  {
+    const BANK = new Set(require('../games/content/wordheist-bank').map((w) => w.toUpperCase()));
+    const room = new Room('RAND', GAMES.wordheist, GAMES, { name: 'Admin' });
+    for (let i = 0; i < 4; i++) room.join(fakeWs(), `P${i}`);
+    room.startGame();
+    const g = room.game;
+    const host = room.controller(), guest = room.players.find((p) => p !== host);
+    assert.equal(g.playerView(guest).boardMode, 'custom');
+    g.input(guest, { action: 'board', mode: 'random' });
+    assert.equal(g.boardMode, 'custom', 'only the host picks the board');
+    g.input(host, { action: 'board', mode: 'nonsense' });
+    assert.equal(g.boardMode, 'custom');
+    g.input(host, { action: 'board', mode: 'random' });
+    assert.equal(g.playerView(guest).boardMode, 'random');
+    assert.equal(g.input(host, { action: 'go' }), null);
+    assert.equal(g.phase, 'clue', 'random board skips the typing phase');
+    assert.equal(g.cards.length, 25);
+    assert.equal(new Set(g.cards.map((c) => c.word)).size, 25);
+    assert.ok(g.cards.every((c) => BANK.has(c.word)));
+    room.clearTimer();
+  }
+  console.log('✓ wordheist rules: even word split, 9/8/7/1 key, clue checks, hidden key, alarm, win from 2 left, random board');
 }
 
 (async () => {
@@ -217,6 +242,7 @@ async function heistRules() {
   await play('samebrain', 4);
   await play('wordheist', 4);
   await play('wordheist', 7);
+  await play('wordheist', 5, { board: 'random' });
   await play('truths', 3);
   await play('truths', 5);
   await play('letterrush', 2);

@@ -1,6 +1,7 @@
 'use strict';
 /**
- * Word Heist: two crews, a 5x5 board of words the players typed in themselves.
+ * Word Heist: two crews, a 5x5 board of words. The host picks the board: custom
+ * (the players type the words in themselves) or random (dealt from the word bank).
  * Each crew's clue-giver sees which words belong to which crew and gives a
  * one-word clue plus a number; their crew guesses on their own screens.
  *
@@ -18,6 +19,7 @@ const CLUE_MAX = 24;
 const TEAMS = ['coral', 'teal'];
 const TEAM_NAMES = { coral: 'Coral Crew', teal: 'Teal Crew' };
 const TEAM_COLORS = { coral: '#ff7b6b', teal: '#2ec4b6' }; // match --coral / --teal in style.css
+const BOARD_MODES = ['custom', 'random'];
 const other = (team) => (team === 'coral' ? 'teal' : 'coral');
 
 module.exports = {
@@ -25,10 +27,10 @@ module.exports = {
   name: 'Word Heist',
   emoji: '🗝️',
   accent: '#ff7b6b',
-  tagline: 'Two crews, one board of your own words. Give one-word clues and crack the vault.',
+  tagline: 'Two crews, one board of your own words or random ones. Give one-word clues and crack the vault.',
   howTo: [
     'Split into two crews. Each crew picks a clue-giver.',
-    'Everyone types in some of the 25 board words.',
+    'The host picks the board: everyone types in some of the 25 words, or a random board is dealt.',
     'Clue-givers see the secret key and give a one-word clue plus a number.',
     'Find all your crew\'s words first. Avoid the alarm!',
   ],
@@ -41,6 +43,7 @@ class WordHeist {
   constructor(room) {
     this.room = room;
     this.phase = 'teams';
+    this.boardMode = 'custom'; // 'custom' (players type the words) or 'random' (dealt from the bank)
     this.team = {};
     this.captain = {};
     this.shuffleTeams();
@@ -78,6 +81,10 @@ class WordHeist {
     const problem = this.teamProblem();
     if (problem) return problem;
     this.ensureCaptains();
+    if (this.boardMode === 'random') {
+      this.dealBoard(shuffle(BANK).slice(0, BOARD_SIZE).map((w) => w.toUpperCase()));
+      return null;
+    }
     this.phase = 'words';
     // Split 25 words as evenly as possible; the first (25 mod n) players get one extra.
     const players = shuffle(this.room.players);
@@ -133,7 +140,10 @@ class WordHeist {
     this.room.clearTimer();
     // Anyone who ran out of time or left gets their remaining words from the bank.
     for (const pid of Object.keys(this.entries)) this.fillRandom(pid);
-    const words = shuffle(this.allWords()).slice(0, BOARD_SIZE);
+    this.dealBoard(shuffle(this.allWords()).slice(0, BOARD_SIZE));
+  }
+
+  dealBoard(words) {
     this.starter = TEAMS[Math.floor(Math.random() * 2)];
     const kinds = shuffle([
       ...Array(9).fill(this.starter),
@@ -229,6 +239,8 @@ class WordHeist {
         this.captain[this.team[p.pid]] = p.pid;
       } else if (action === 'shuffle' && ctl) {
         this.shuffleTeams();
+      } else if (action === 'board' && ctl && BOARD_MODES.includes(value.mode)) {
+        this.boardMode = value.mode;
       } else if (action === 'go' && ctl) {
         return this.beginWords();
       }
@@ -325,7 +337,7 @@ class WordHeist {
 
   stage() {
     if (this.phase === 'teams') {
-      return { type: 'teams', teams: this.teamsInfo(), problem: this.teamProblem() };
+      return { type: 'teams', teams: this.teamsInfo(), problem: this.teamProblem(), boardMode: this.boardMode };
     }
     if (this.phase === 'words') {
       return { type: 'words', progress: this.wordsProgress(), total: this.allWords().length, size: BOARD_SIZE };
@@ -339,7 +351,7 @@ class WordHeist {
     const myTeam = this.team[p.pid] || null;
     const amCaptain = !!myTeam && this.captain[myTeam] === p.pid;
     if (this.phase === 'teams') {
-      return { type: 'teams', teams: this.teamsInfo(), myTeam, amCaptain, problem: this.teamProblem() };
+      return { type: 'teams', teams: this.teamsInfo(), myTeam, amCaptain, problem: this.teamProblem(), boardMode: this.boardMode };
     }
     if (this.phase === 'words') {
       return {

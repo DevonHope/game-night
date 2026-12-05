@@ -316,6 +316,18 @@ button.tile:active { transform: translateY(2px); box-shadow: none; }
 .pick-opt input { width: 1.1em; height: 1.1em; accent-color: var(--accent); margin: 0; }
 .pick-opt:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 
+/* Word Heist: host picks custom or random board words */
+.board-mode { border: 2px solid var(--line); border-radius: 14px; padding: .4rem .7rem .7rem; margin: 0; }
+.board-mode legend { font-weight: 800; color: var(--muted); padding: 0 .3em; }
+.board-mode .seg { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.board-mode .seg button {
+  appearance: none; display: grid; gap: .1rem; text-align: left; min-height: 3.2rem; padding: .5rem .8rem; cursor: pointer;
+  border-radius: 12px; border: 2px solid var(--line); background: transparent; color: var(--text); font: inherit; touch-action: manipulation;
+}
+.board-mode .seg button span { color: var(--muted); font-size: .85rem; }
+.board-mode .seg button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.board-mode .seg button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
 /* ---------- Letter Rush results ---------- */
 .answer-rows { display: grid; gap: .7rem; }
 .answer-row h3 { margin: 0 0 .3rem; font-size: 1em; color: var(--muted); }
