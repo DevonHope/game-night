@@ -7,7 +7,7 @@ guests join from it without an account.
 
 | Game | Players | What it is |
 |---|---|---|
-| 🗝️ Word Heist | 4–12 | Two crews and clue-givers. Team word-guessing rules (9/8/7 neutral + 1 alarm, clue = one word + number, N+1 guesses, 0/∞ = unlimited). Players type the 25 board words themselves, split evenly. |
+| 🗝️ Word Heist | 4–12 | Two crews and clue-givers. Team word-guessing rules (9/8/7 neutral + 1 alarm, clue = one word + number, N+1 guesses, 0/∞ = unlimited). The host picks the board: **Custom** (players type the 25 words, split evenly) or **Random** (dealt from the word bank, no typing). |
 | 🎤 Punchline | 3–10 | Everyone answers a prompt, then votes for the funniest. |
 | 🕵️ Fakeout | 2–10 | Write fake meanings for real obscure words, then find the real one. |
 | 🧠 Same Brain | 3–12 | Score by matching what everyone else answers. |
@@ -24,11 +24,18 @@ The home page is two buttons: **Play together** (`/#together`: the room games, t
 
 | Game | What it is |
 |---|---|
-| 🚇 Transit Lines | Draw metro lines across a growing city and keep passengers moving (original game in the transit-builder genre; daytime map, pastel lines). |
+| 🚇 Transit Lines | Draw metro lines across a growing city and keep passengers moving (original game in the transit-builder genre; pastel lines, day or dark mode). Maps: a random river, real metro cities (water from OpenStreetMap) or community maps made in the editor. |
 | 💣 Mines | Clear the field from the number clues. |
 | 🔢 Sudoku | Generated puzzles with unique solutions. |
 | 🐍 Snake | Walls or wrap mode; keyboard, swipe or on-screen D-pad. |
 | 🧩 Slide | 3×3–5×5 sliding tile puzzle. |
+
+Every solo game opens on the shared start menu (`public/solo/common/menu.js` + `menu.css`): options, best score, how to play, Resume.
+
+**Transit Lines maps**
+- `public/solo/transit/water.js` is the one water model: a 128×128 grid (or the random river) becomes a smooth field; outlines come from marching squares and each stretch of water a line crosses takes a tunnel.
+- City maps are files in `public/solo/transit/maps/cities/` (`<id>.json` + `index.json`), built from OpenStreetMap by `tools/citymaps/` (see its README; © OpenStreetMap contributors).
+- Community maps: the editor at `/solo/transit/editor/` publishes to `/api/transit/maps` (signed-in players; JSON same-origin writes only; only the maker can edit or delete). They are stored in `data/transit-maps.json` on the `./data` volume. To take a map down by hand, stop the container and remove it from that file.
 
 ## Route
 
@@ -77,6 +84,7 @@ DNS → reverse-proxy (Nginx Proxy Manager) → `http://192.0.2.10:6200` → con
 
 ```bash
 cd ~/game-night
+mkdir -p data                                                # first time only: community maps live here (owned by your user, uid 1000)
 docker compose up -d --build                                  # deploy (excluded from WUD; built locally)
 set -a; . ./.env; set +a; node test/smoke.js ws://localhost:6200   # bots play every game end to end
 ```
