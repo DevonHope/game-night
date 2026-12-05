@@ -25,6 +25,21 @@ export function encodeGrid(cells) {
   }
   return btoa(bin);
 }
+// Card previews (index.json "p", the community list's "preview"): 64x64 bits, each one a 2x2
+// block of the full grid. Returned as full-size cells so gridWater can draw them.
+export const PREVIEW = GRID / 2;
+export function previewCells(b64) {
+  const bin = atob(b64);
+  if (bin.length !== (PREVIEW * PREVIEW) / 8) throw new Error('bad preview grid');
+  const cells = new Uint8Array(GRID * GRID);
+  for (let y = 0; y < GRID; y++) {
+    for (let x = 0; x < GRID; x++) {
+      const i = (y >> 1) * PREVIEW + (x >> 1);
+      cells[y * GRID + x] = (bin.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+    }
+  }
+  return cells;
+}
 // Share of land in the middle part, where play starts.
 export function startLand(cells) {
   const a = Math.round(GRID * (1 - START_F) / 2), b = GRID - a;

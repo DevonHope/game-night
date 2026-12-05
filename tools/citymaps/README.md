@@ -30,7 +30,8 @@ From the repo root (Docker, since the host has no numpy/scipy):
       sh -c "pip -q install --user numpy scipy requests pillow && python build.py"
 
 `python build.py london paris` rebuilds only those cities (index.json still
-lists every file). Contact sheets: `python sheets.py ../../public/solo/transit/maps/cities /some/dir/citymaps`.
+lists every file). `python build.py --index-only` rewrites index.json (names plus the
+64×64 card previews in `p`) from the map files without fetching anything. Contact sheets: `python sheets.py ../../public/solo/transit/maps/cities /some/dir/citymaps`.
 
 A full run with a cold cache takes hours (4.4 h for 215 cities in Dec 2026: one Overpass request at a
 time with pauses); with a warm cache a few minutes. Changing the Overpass query

@@ -391,6 +391,13 @@ def encode(g):
     return base64.b64encode(np.packbits(g.astype(np.uint8).ravel()).tobytes()).decode()
 
 
+def preview(bits):
+    """64x64 preview for the picker cards: a 2x2 block is water if at least 2 of its 4 cells are,
+    so a river one cell wide survives. Same rule as lib/maps.js previewOf()."""
+    g = np.asarray(bits, dtype=np.uint8).reshape(GRID // 2, 2, GRID // 2, 2).sum(axis=(1, 3)) >= 2
+    return encode(g)
+
+
 def build_city(c, log):
     data = overpass(c["id"], c["lat"], c["lon"], log)
     areas, coast, rivers, broken = parse(data)
@@ -417,11 +424,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--out", default=OUT)
+    ap.add_argument("--index-only", action="store_true", help="rewrite index.json from the map files, fetch nothing")
     args = ap.parse_args()
     cities = json.load(open(os.path.join(HERE, "cities.json"), encoding="utf-8"))
     ids = [c["id"] for c in cities]
     assert len(ids) == len(set(ids)), "duplicate ids in cities.json"
-    todo = [c for c in cities if not args.ids or c["id"] in args.ids]
+    todo = [] if args.index_only else [c for c in cities if not args.ids or c["id"] in args.ids]
     os.makedirs(args.out, exist_ok=True)
     report_path = os.path.join(HERE, "report.json")
     report = json.load(open(report_path)) if os.path.exists(report_path) else {}
@@ -457,7 +465,7 @@ def main():
             print(f"warning: {fn} is not in cities.json", flush=True)
         bits = np.unpackbits(np.frombuffer(base64.b64decode(d["water"]), dtype=np.uint8))
         index.append({"id": d["id"], "name": d["name"], "country": d["country"], "continent": d["continent"],
-                      "water": round(float(bits.mean()), 2)})
+                      "water": round(float(bits.mean()), 2), "p": preview(bits)})
     import unicodedata
     fold = lambda s: unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
     index.sort(key=lambda e: fold(e["name"]))
