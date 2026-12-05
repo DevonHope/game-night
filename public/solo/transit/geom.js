@@ -80,39 +80,3 @@ export function distToPolyline(pts, x, y) {
   }
   return best;
 }
-
-function segsIntersect(a, b, c, d) {
-  const d1 = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  const d2 = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
-  const d3 = (d.x - c.x) * (a.y - c.y) - (d.y - c.y) * (a.x - c.x);
-  const d4 = (d.x - c.x) * (b.y - c.y) - (d.y - c.y) * (b.x - c.x);
-  return d1 * d2 < 0 && d3 * d4 < 0;
-}
-
-// How many times polyline p crosses polyline q.
-export function countCrossings(p, q) {
-  let n = 0;
-  for (let i = 0; i < p.length - 1; i++) {
-    for (let j = 0; j < q.length - 1; j++) if (segsIntersect(p[i], p[i + 1], q[j], q[j + 1])) n++;
-  }
-  return n;
-}
-
-// A wandering river from one map edge to the other, across the longer side.
-export function makeRiver(W, H) {
-  const horizontal = H > W;
-  const span = horizontal ? W : H, across = horizontal ? H : W;
-  const base = across * (0.4 + Math.random() * 0.2);
-  // keep bends gentle relative to the river's length so the banks never fold over
-  const a1 = Math.min(across * 0.1, span * 0.09) * (0.55 + Math.random() * 0.45), f1 = 0.6 + Math.random() * 0.7, p1 = Math.random() * 6.283;
-  const a2 = Math.min(across, span) * 0.02 * Math.random(), f2 = 1.8 + Math.random() * 1.4, p2 = Math.random() * 6.283;
-  const N = 64, pts = [];
-  for (let i = 0; i <= N; i++) {
-    const u = -0.06 + 1.12 * i / N, s = u * span;
-    const c = base + a1 * Math.sin(u * f1 * 6.283 + p1) + a2 * Math.sin(u * f2 * 6.283 + p2);
-    pts.push(horizontal ? { x: s, y: c } : { x: c, y: s });
-  }
-  const half = 22;
-  const left = offsetPolyline(pts, half), right = offsetPolyline(pts, -half);
-  return { pts, half, left, right, poly: left.concat(right.slice().reverse()) };
-}

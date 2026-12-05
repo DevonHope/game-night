@@ -1,0 +1,71 @@
+/* Transit Lines map editor. Colours come from /solo/transit/game.css (day and night). */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.ed-app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.ed-bar {
+  flex: none; display: flex; align-items: center; gap: .6rem;
+  padding: calc(.45rem + env(safe-area-inset-top)) max(.8rem, env(safe-area-inset-right)) .45rem max(.8rem, env(safe-area-inset-left));
+  background: var(--nt-bar); border-bottom: 1px solid var(--line);
+}
+.ed-back { text-decoration: none; }
+.ed-name { flex: 1 1 auto; min-width: 0; }
+.ed-name input {
+  width: 100%; min-height: 2.5rem; padding: 0 .9rem; border-radius: 999px; border: 2px solid var(--line);
+  background: var(--nt-card); color: var(--text); font: inherit; font-weight: 800; font-size: 1.05rem;
+}
+.ed-name input:focus { outline: none; border-color: var(--accent); }
+
+.ed-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .6rem; background: var(--nt-out); }
+.ed-canvas-wrap { flex: 1 1 auto; min-height: 0; width: 100%; display: grid; place-items: center; }
+#ecv { display: block; border-radius: 14px; border: 1px solid var(--line); touch-action: none; cursor: crosshair; box-shadow: 0 10px 30px rgba(60, 50, 40, .15); }
+.ed-hint { margin: 0; color: var(--muted); font-size: .85rem; text-align: center; }
+
+.ed-tools {
+  flex: none; display: grid; gap: .5rem; background: var(--nt-bar); border-top: 1px solid var(--line);
+  padding: .6rem max(.8rem, env(safe-area-inset-right)) calc(.6rem + env(safe-area-inset-bottom)) max(.8rem, env(safe-area-inset-left));
+}
+.ed-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: center; }
+.ed-seg { display: flex; gap: .3rem; flex: 0 1 auto; flex-wrap: nowrap; }
+.ed-seg button {
+  color: var(--text); background: var(--nt-card); border: 2px solid var(--line); min-height: 2.6rem; padding: .3rem .8rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: .4em; border-radius: 999px; font: inherit; font-weight: 800;
+  cursor: pointer; touch-action: manipulation;
+}
+.ed-seg button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--nt-card)); }
+.ed-seg button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ed-sw { width: 1em; height: 1em; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
+.ed-sw.water { background: #cfe5f0; }
+.ed-sw.land { background: #f8f4ec; }
+body.night .ed-sw.water { background: #2c3e5c; }
+body.night .ed-sw.land { background: #1c1f2c; }
+.ed-undo { display: inline-flex; gap: .3rem; }
+.ed-undo button { width: 2.6rem; height: 2.6rem; padding: 0; justify-content: center; font-size: 1.2rem; }
+.ed-undo button:disabled { opacity: .4; cursor: default; }
+.ed-from { white-space: nowrap; display: inline-flex; align-items: center; gap: .5rem; font-weight: 800; color: var(--muted); }
+.ed-from select {
+  min-height: 2.6rem; max-width: 14rem; padding: 0 .7rem; border-radius: 12px; border: 2px solid var(--line);
+  background: var(--nt-card); color: var(--text); font: inherit; font-weight: 700;
+}
+.ed-meter { display: inline-flex; align-items: center; gap: .5rem; font-size: .88rem; font-weight: 700; color: var(--muted); }
+.ed-meter-bar { width: 5rem; height: .55rem; border-radius: 999px; background: var(--line); overflow: hidden; display: inline-block; }
+.ed-meter-bar span { display: block; height: 100%; width: 0; background: #86cfa6; border-radius: 999px; }
+.ed-meter.bad { color: var(--nt-alarm); }
+.ed-meter.bad .ed-meter-bar span { background: var(--nt-alarm); }
+.ed-actions .btn { min-width: 8rem; }
+.ed-msg { margin: 0; text-align: center; font-weight: 700; min-height: 1.3em; }
+.ed-msg.bad { color: var(--nt-alarm); }
+.ed-link { color: var(--accent-ink); font-weight: 900; }
+
+@media (max-width: 420px) {
+  .ed-back { font-size: 0; width: 2.2em; padding: 0; justify-content: center; }
+  .ed-back::before { content: "←"; font-size: 1.1rem; }
+  .ed-seg button { padding: .3rem .6rem; }
+}
+/* short landscape phones: tools beside the canvas */
+@media (max-height: 520px) and (orientation: landscape) {
+  .ed-app { display: grid; grid-template-columns: 1fr minmax(260px, 42%); grid-template-rows: auto 1fr; }
+  .ed-bar { grid-column: 1 / -1; }
+  .ed-main { grid-row: 2; padding: .4rem; }
+  .ed-hint { display: none; }
+  .ed-tools { grid-row: 2; border-top: 0; border-left: 1px solid var(--line); overflow: auto; align-content: start; }
+}

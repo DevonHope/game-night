@@ -1,9 +1,14 @@
 // Transit Lines: page wiring (input, HUD, overlays, main loop). The rules live in sim.js.
 import { Game, STATION_R, LINE_COLORS, LINE_NAMES, UPGRADES, WEEK, BASE_CAP, CARRIAGE_CAP } from './sim.js';
-import { render } from './render.js';
+import { render, setTheme } from './render.js';
 import { dist, distToPolyline, sampleAt } from './geom.js';
+import { riverWater, gridWater } from './water.js';
+import { RANDOM, loadMap, bestKey, notePlay } from './maps.js';
+import { mapPicker } from './picker.js';
+import { startMenu } from '/solo/common/menu.js';
 
-const BEST_KEY = 'gn.solo.transit.best';
+const MAP_KEY = 'gn.solo.transit.map';      // the last map picked
+const THEME_KEY = 'gn.solo.transit.theme';  // 'day' | 'night'
 const STEP = 1 / 60;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TEST = new URLSearchParams(location.search).has('test');
@@ -16,12 +21,15 @@ const el = {
   pause: $('btnPause'), paused: $('pausedTag'), toast: $('toast'), chips: $('lineChips'), res: $('resources'),
   pop: $('linePop'), popName: $('popName'), popInfo: $('popInfo'), popSwatch: $('popSwatch'),
   popTrain: $('popTrain'), popCar: $('popCar'), popRemove: $('popRemove'),
-  howto: $('howto'), howBest: $('howBest'), upgrade: $('upgrade'), upWeek: $('upWeek'), upOpts: $('upOpts'),
+  title: $('mapTitle'), menuBtn: $('btnMenu'), themeBtn: $('btnTheme'), upgrade: $('upgrade'), upWeek: $('upWeek'), upOpts: $('upOpts'),
   over: $('over'), overTitle: $('overTitle'), overText: $('overText'), overScore: $('overScore'), overBest: $('overBest'), overNew: $('overNew'),
 };
 
 let game = null;
-let mode = 'howto';            // howto | play | upgrade | over
+let mode = 'menu';             // menu | play | upgrade | over
+let resumeTo = null;           // 'play' or 'upgrade' while a game waits behind the menu
+let mapInfo = RANDOM;          // the chosen map (maps.js)
+let theme = 'day';
 let speed = 0, lastSpeed = 1, acc = 0, dirty = true, lastTs = 0;
 let best = loadBest();
 let insets = { l: 0, r: 0 };
@@ -34,12 +42,12 @@ const ui = { drag: null, highlight: -1, hoverStation: null, armInterchange: fals
 const hud = {};
 
 function loadBest() {
-  try { return Math.max(0, parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0); } catch { return 0; }
+  try { return Math.max(0, parseInt(localStorage.getItem(bestKey(mapInfo.ref)) || '0', 10) || 0); } catch { return 0; }
 }
 function saveBest() {
   // another tab may have stored a higher best meanwhile, so never write a lower number
   best = Math.max(best, loadBest(), game ? game.score : 0);
-  try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* storage may be blocked */ }
+  try { localStorage.setItem(bestKey(mapInfo.ref), String(best)); } catch { /* storage may be blocked */ }
 }
 
 // ---------- sizing & camera ----------
@@ -94,7 +102,7 @@ function updateCamera(dt, snap = false) {
 // ---------- game lifecycle ----------
 function newGame() {
   const [W, H] = worldSize();
-  game = new Game(W, H);
+  game = new Game(W, H, mapInfo.cells ? gridWater(mapInfo.cells, W, H) : riverWater(W, H));
   cam = null; acc = 0; ui.drag = null; ui.highlight = -1; ui.armInterchange = false; popLine = -1;
   el.pop.hidden = true;
   updateCamera(0, true);
@@ -103,10 +111,66 @@ function newGame() {
 }
 
 function start() {
-  mode = 'play';
-  el.howto.hidden = true; el.over.hidden = true; el.upgrade.hidden = true;
+  mode = 'play'; resumeTo = null;
+  el.over.hidden = true; el.upgrade.hidden = true;
   setSpeed(1);
+  notePlay(mapInfo.ref);
 }
+
+// ---------- start menu, maps, theme ----------
+function openMenu() {
+  if (mode === 'menu') return;
+  cancelInteractions();
+  resumeTo = mode === 'play' || mode === 'upgrade' ? mode : null;
+  if (mode === 'play') setSpeed(0);
+  el.upgrade.hidden = true; el.over.hidden = true; el.paused.hidden = true;
+  mode = 'menu';
+  picker.notice('');
+  menu.show();
+}
+function resume() {
+  mode = resumeTo; resumeTo = null;
+  if (mode === 'upgrade') el.upgrade.hidden = false;
+  else setSpeed(lastSpeed);
+}
+
+async function chooseMap(ref) {
+  const info = await loadMap(ref);
+  saveBest();
+  mapInfo = info;
+  if (!info.draft) try { localStorage.setItem(MAP_KEY, info.ref); } catch { /* storage may be blocked */ }
+  best = loadBest();
+  el.title.textContent = info.ref === 'random' ? 'Transit Lines' : info.name;
+  document.title = info.ref === 'random' ? 'Transit Lines · Game Night' : `${info.name} · Transit Lines`;
+  // a different map ends the game waiting behind the menu; show the new city instead
+  resumeTo = null;
+  newGame();
+  picker.setCurrent(info);
+  menu.show();
+}
+
+function applyTheme(t) {
+  theme = t === 'night' ? 'night' : 'day';
+  setTheme(theme);
+  document.body.classList.toggle('night', theme === 'night');
+  document.querySelector('meta[name="theme-color"]').content = theme === 'night' ? '#1c1f2c' : '#fdfbf6';
+  for (const b of [el.themeBtn, menuThemeBtn]) {
+    b.setAttribute('aria-pressed', String(theme === 'night'));
+    b.title = theme === 'night' ? 'Day mode' : 'Dark mode';
+    b.firstElementChild.className = theme === 'night' ? 'i-sun' : 'i-moon';
+  }
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage may be blocked */ }
+  picker.redraw();
+  dirty = true;
+}
+function themeButton(cls) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = cls; b.setAttribute('aria-label', 'Dark mode');
+  b.append(document.createElement('span'));
+  b.addEventListener('click', () => applyTheme(theme === 'night' ? 'day' : 'night'));
+  return b;
+}
+const menuThemeBtn = themeButton('nt-theme sm-theme');
 
 function setSpeed(s) {
   speed = s;
@@ -169,6 +233,7 @@ function gameOver() {
   el.overScore.textContent = game.score;
   el.overBest.textContent = best;
   el.overNew.hidden = !(game.score > prev && game.score > 0);
+  menu.refresh();
   el.over.hidden = false;
   el.paused.hidden = true;
   dirty = true;
@@ -520,8 +585,11 @@ cv.addEventListener('pointerleave', () => { if (ui.hoverStation !== null) { ui.h
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---------- buttons, keys, visibility ----------
-$('btnStart').addEventListener('click', start);
 $('btnRestart').addEventListener('click', () => { newGame(); start(); });
+$('btnOverMenu').addEventListener('click', openMenu);
+el.menuBtn.addEventListener('click', openMenu);
+el.themeBtn.append(document.createElement('span'));
+el.themeBtn.addEventListener('click', () => applyTheme(theme === 'night' ? 'day' : 'night'));
 el.pause.addEventListener('click', () => { if (mode === 'play') setSpeed(speed ? 0 : lastSpeed); });
 for (const b of document.querySelectorAll('[data-speed]')) {
   b.addEventListener('click', () => { if (mode === 'play') setSpeed(+b.dataset.speed); });
@@ -531,7 +599,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); setSpeed(speed ? 0 : lastSpeed); }
   else if (e.key === '1') setSpeed(1);
   else if (e.key === '2') setSpeed(2);
-  else if (e.key === 'Escape') { cancelInteractions(); refreshPalette(true); }
+  else if (e.key === 'Escape') {
+    // first Esc lets go of whatever is in hand; with nothing in hand it opens the menu
+    if (ui.drag || popLine >= 0 || ui.armInterchange) { cancelInteractions(); refreshPalette(true); } else openMenu();
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { lastTs = 0; return; }
@@ -584,7 +655,7 @@ const hook = {
       stations: game.stations.map((s) => ({ id: s.id, shape: s.shape, x: s.x, y: s.y, client: toClient(s.x, s.y), waiting: s.waiting.length, crowd: s.crowd })),
       lines: game.lines.map((L) => ({ id: L.id, stations: L.stations.slice(), loop: L.loop, tunnels: L.tunnels, trains: L.trains.length, handles: L.handles.map((h) => ({ end: h.end, client: toClient(h.x, h.y) })), leaving: Object.fromEntries(L.stations.map((sid) => [sid, leavingAngles(L, sid)])) })),
       trains: game.trains.map((t) => ({ line: t.line.id, cargo: t.cargo.length, state: t.state, client: toClient(t.x, t.y) })),
-      river: game.river.pts.filter((_, i) => i % 8 === 0).map((p) => toClient(p.x, p.y)),
+      map: mapInfo.ref, theme,
     };
   },
 };
@@ -600,10 +671,39 @@ if (TEST) {
 window.__transit = Object.freeze(hook);
 
 // ---------- boot ----------
-el.howBest.textContent = best;
+const menu = startMenu({
+  emoji: '🚇', title: 'Transit Lines',
+  tagline: 'Rush hour is coming. Wire up the stations before the platforms overflow.',
+  storageKey: 'gn.solo.transit.menu',
+  topRight: menuThemeBtn,
+  best: () => `Best on this map: ${best}`,
+  howTo: [
+    'Drag from a station through others to lay a line. Every line gets a train.',
+    'Each rider shows the shape of the station they want. They change trains where lines meet.',
+    "Drag a line's end tab to extend it. Drag the middle of a line onto a station to add a stop. Close a line on its first station to make a loop.",
+    'To take a station off a line, press it and pull away into open space, then let go.',
+    'Crossing water takes a tunnel. Tap a colour at the bottom to add trains or remove a line.',
+    'More than 6 riders waiting fills a red ring. If it closes, service is suspended and the game ends.',
+    'Every week you pick an upgrade. Esc or Menu pauses.',
+  ],
+  onPlay: () => { newGame(); start(); },
+  canResume: () => !!resumeTo,
+  onResume: resume,
+});
+const picker = mapPicker({ host: menu.extra, onPick: chooseMap });
+
+let savedTheme = 'day', savedMap = 'random';
+try { savedTheme = localStorage.getItem(THEME_KEY) || 'day'; savedMap = localStorage.getItem(MAP_KEY) || 'random'; } catch { /* storage may be blocked */ }
+applyTheme(savedTheme);
 resize();
 newGame();
 setSpeed(0);
+picker.setCurrent(mapInfo);
+menu.show();
+const wanted = new URLSearchParams(location.search).get('map') || savedMap;
+if (wanted !== 'random') {
+  chooseMap(wanted).catch((err) => { picker.notice(`${err.message} Playing the random river instead.`); });
+}
 new ResizeObserver(resize).observe(stage);
 window.addEventListener('orientationchange', resize);
 requestAnimationFrame(frame);

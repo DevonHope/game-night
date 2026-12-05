@@ -7,14 +7,15 @@
   <title>Transit Lines · Game Night</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/solo/common/menu.css">
   <link rel="stylesheet" href="/solo/transit/game.css">
   <script type="module" src="/solo/transit/game.js"></script>
 </head>
 <body class="transit">
   <div class="nt-app">
     <header class="nt-bar">
-      <a class="nt-back" href="/#solo">← Game Night</a>
-      <h1 class="nt-title">Transit Lines</h1>
+      <button class="nt-menu" id="btnMenu" type="button" title="Menu (Esc)"><span class="i-menu" aria-hidden="true"></span><span class="nt-menu-txt">Menu</span></button>
+      <h1 class="nt-title" id="mapTitle">Transit Lines</h1>
       <div class="nt-stats">
         <span class="nt-stat" title="Riders delivered"><span class="nt-lbl">Riders</span> <b id="score">0</b></span>
         <span class="nt-stat"><span class="nt-lbl">Best</span> <b id="best">0</b></span>
@@ -25,6 +26,7 @@
         <button class="nt-spd" type="button" data-speed="1" aria-label="Normal speed" title="Normal speed (1)">1×</button>
         <button class="nt-spd" type="button" data-speed="2" aria-label="Double speed" title="Double speed (2)">2×</button>
       </div>
+      <button class="nt-theme" id="btnTheme" type="button" aria-label="Dark mode"></button>
     </header>
 
     <main class="nt-stage" id="stage">
@@ -39,25 +41,6 @@
           <button class="btn small" type="button" id="popTrain">+ Train</button>
           <button class="btn small" type="button" id="popCar">+ Carriage</button>
           <button class="btn small nt-danger" type="button" id="popRemove">Remove line</button>
-        </div>
-      </div>
-
-      <div class="nt-overlay" id="howto">
-        <div class="nt-panel">
-          <p class="nt-kicker">Game Night · solo</p>
-          <h2 class="nt-h">Transit Lines</h2>
-          <p class="muted">Rush hour is coming. Wire up the stations before the platforms overflow.</p>
-          <ul class="nt-rules">
-            <li><b>Drag</b> from a station through others to lay a line. Every line gets a train.</li>
-            <li>Each rider shows the <b>shape</b> of the station they want. They change trains where lines meet.</li>
-            <li>Drag a line's <b>end tab</b> to extend it. Drag the middle of a line onto a station to add a stop. Close a line on its first station to make a loop.</li>
-            <li>To take a station <b>off a line</b>, press it and pull away into open space, then let go. Slide back onto the station to change your mind.</li>
-            <li>Crossing the <b>river</b> takes a tunnel. Tap a colour at the bottom to add trains or remove a line.</li>
-            <li>More than 6 riders waiting fills a red ring. If it closes, service is suspended and the game ends.</li>
-            <li>Every week you pick an upgrade.</li>
-          </ul>
-          <p class="muted nt-best-line">Best so far: <b id="howBest">0</b></p>
-          <button class="btn primary big" type="button" id="btnStart">Start</button>
         </div>
       </div>
 
@@ -81,7 +64,7 @@
           <p class="nt-newbest" id="overNew" hidden>New best!</p>
           <div class="nt-row">
             <button class="btn primary big" type="button" id="btnRestart">Ride again</button>
-            <a class="btn ghost" href="/#solo">Game Night</a>
+            <button class="btn ghost" type="button" id="btnOverMenu">Menu</button>
           </div>
         </div>
       </div>

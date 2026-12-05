@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fdfbf6">
+  <title>Map editor · Transit Lines</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/solo/transit/game.css">
+  <link rel="stylesheet" href="/solo/transit/editor/editor.css">
+  <script type="module" src="/solo/transit/editor/editor.js"></script>
+</head>
+<body class="transit ed">
+  <div class="ed-app">
+    <header class="ed-bar">
+      <a class="nt-menu ed-back" href="/solo/transit/">← Transit Lines</a>
+      <label class="ed-name">
+        <span class="sr-only">Map name</span>
+        <input id="name" type="text" maxlength="40" placeholder="Name your map" autocomplete="off" spellcheck="false">
+      </label>
+      <button class="nt-theme" id="btnTheme" type="button" aria-label="Dark mode"><span></span></button>
+    </header>
+
+    <main class="ed-main" id="main">
+      <div class="ed-canvas-wrap" id="wrap">
+        <canvas id="ecv" aria-label="Map canvas: paint water and land"></canvas>
+      </div>
+      <p class="ed-hint" id="hint">Paint rivers, lakes and coasts. The dashed square is where the first stations appear.</p>
+    </main>
+
+    <section class="ed-tools" aria-label="Tools">
+      <div class="ed-row">
+        <div class="sm-seg ed-seg" role="group" aria-label="Paint">
+          <button type="button" data-paint="1" aria-pressed="true"><span class="ed-sw water"></span>Water</button>
+          <button type="button" data-paint="0" aria-pressed="false"><span class="ed-sw land"></span>Land</button>
+        </div>
+        <div class="sm-seg ed-seg" role="group" aria-label="Tool">
+          <button type="button" data-tool="2" aria-pressed="false" title="Small brush">S</button>
+          <button type="button" data-tool="4" aria-pressed="true" title="Medium brush">M</button>
+          <button type="button" data-tool="8" aria-pressed="false" title="Large brush">L</button>
+          <button type="button" data-tool="fill" aria-pressed="false" title="Fill an area">Fill</button>
+        </div>
+        <div class="ed-undo">
+          <button class="nt-menu" type="button" id="btnUndo" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
+          <button class="nt-menu" type="button" id="btnRedo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+        </div>
+      </div>
+      <div class="ed-row">
+        <label class="ed-from">
+          <span>Start from</span>
+          <select id="from" aria-label="Start from">
+            <option value="">Choose…</option>
+            <option value="blank">Blank land</option>
+            <option value="river">Random river</option>
+            <optgroup label="World cities" id="fromCities"></optgroup>
+          </select>
+        </label>
+        <div class="ed-meter" id="meter" role="status">
+          <span class="ed-meter-bar"><span id="meterFill"></span></span>
+          <span id="meterText">Land in the starting area</span>
+        </div>
+      </div>
+      <div class="ed-row ed-actions">
+        <button class="btn" type="button" id="btnTest">Test play</button>
+        <button class="btn primary" type="button" id="btnPublish">Publish</button>
+        <button class="btn nt-danger" type="button" id="btnDelete" hidden>Delete</button>
+      </div>
+      <p class="ed-msg" id="msg" role="status" aria-live="polite"></p>
+    </section>
+  </div>
+</body>
+</html>

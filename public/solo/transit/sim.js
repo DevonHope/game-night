@@ -1,7 +1,5 @@
 // Transit Lines: the simulation. No DOM here; game.js drives it with step(dt).
-import {
-  dist, metroLegs, offsetPolyline, measure, sampleAt, projectOnPath, countCrossings, distToPolyline, makeRiver,
-} from './geom.js';
+import { dist, metroLegs, offsetPolyline, measure, sampleAt, projectOnPath } from './geom.js';
 
 export const COMMON = ['circle', 'triangle', 'square'];
 export const RARE = ['star', 'diamond', 'cross', 'pentagon'];
@@ -26,7 +24,7 @@ export const UPGRADES = {
   line: { name: 'New line', desc: 'One more line colour to draw with.' },
   train: { name: 'Extra train', desc: 'Put a second train on a busy line (tap its colour below).' },
   carriage: { name: 'Carriage', desc: `+${CARRIAGE_CAP} seats on a train (tap a line colour below).` },
-  tunnel: { name: 'Two tunnels', desc: 'Cross the river two more times.' },
+  tunnel: { name: 'Two tunnels', desc: 'Cross water two more times.' },
   express: { name: 'Express signals', desc: 'Every train runs 15% faster.' },
   interchange: { name: 'Interchange', desc: `Rebuild a station: it holds ${INTERCHANGE_CAP} riders and boards twice as fast.` },
 };
@@ -38,9 +36,10 @@ function shuffle(a) {
 }
 
 export class Game {
-  constructor(W, H) {
+  // water: from water.js (riverWater or gridWater for the same W × H)
+  constructor(W, H, water) {
     this.W = W; this.H = H;
-    this.river = makeRiver(W, H);
+    this.water = water;
     this.t = 0; this.score = 0; this.over = false; this.lost = null;
     this.stations = []; this.byId = new Map();
     this.lines = []; this.trains = [];
@@ -74,7 +73,7 @@ export class Game {
     for (let attempt = 0; attempt < 140; attempt++) {
       if (attempt === 70) minD *= 0.88;
       const x = r.x + m + Math.random() * (r.w - 2 * m), y = r.y + m + Math.random() * (r.h - 2 * m);
-      if (distToPolyline(this.river.pts, x, y) < this.river.half + STATION_R + 14) continue;
+      if (!this.water.clear(x, y, STATION_R + 14)) continue;
       let ok = true;
       for (const s of this.stations) if (Math.hypot(s.x - x, s.y - y) < minD) { ok = false; break; }
       if (!ok) continue;
@@ -279,7 +278,7 @@ export class Game {
   crossingsFor(list, loop) {
     let n = 0;
     const segs = list.length - 1 + (loop ? 1 : 0);
-    for (let j = 0; j < segs; j++) n += countCrossings(this.segmentLegs(list[j], list[(j + 1) % list.length]), this.river.pts);
+    for (let j = 0; j < segs; j++) n += this.water.crossings(this.segmentLegs(list[j], list[(j + 1) % list.length]));
     return n;
   }
   tunnelsUsed(exceptId = -1) {

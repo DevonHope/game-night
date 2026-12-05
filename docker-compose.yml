@@ -17,5 +17,6 @@ services:
       - "6200:8080"
     volumes:
       - ./config/links.json:/app/config/links.json:ro
+      - ./data:/app/data # community maps for Transit Lines (create it as your user before the first start)
     labels:
       - wud.watch=false # built locally

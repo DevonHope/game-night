@@ -8,6 +8,7 @@ const { Room, newCode, send } = require('./lib/room');
 const GAMES = require('./games');
 const auth = require('./lib/auth');
 const { soloList } = require('./games/solo');
+const communityMaps = require('./lib/maps');
 
 const PORT = Number(process.env.PORT) || 8080;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -75,10 +76,58 @@ function serveStatic(pathname, res) {
   });
 }
 
+function readJson(req, limit = 16 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      // past the limit: stop keeping it, but let the upload finish so the client gets the answer
+      if (size > limit) { chunks.length = 0; return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (size > limit) return reject(new communityMaps.MapError(413, 'That is too big.'));
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(new communityMaps.MapError(400, 'Bad request.')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+// Transit Lines community maps: /api/transit/maps[/<id>[/play]]. Signed-in players only.
+// Writes must be JSON from our own pages (with SameSite=Lax cookies that stops cross-site posts).
+async function mapsApi(req, res, p) {
+  const json = (status, data) => respond(res, status, TYPES['.json'], JSON.stringify(data), 'no-store');
+  const user = auth.userFrom(req);
+  if (!user) return json(401, { error: 'Sign in first.' });
+  const m = p.match(/^\/api\/transit\/maps(?:\/([a-z0-9]{1,16})(\/play)?)?\/?$/);
+  if (!m) return json(404, { error: 'Not found.' });
+  const [, id, play] = m;
+  const method = req.method;
+  if (method !== 'GET' && method !== 'HEAD') {
+    if (!sameOrigin(req) || !/^application\/json\b/.test(req.headers['content-type'] || '')) return json(403, { error: 'Not allowed.' });
+  }
+  try {
+    if (!id && method === 'GET') return json(200, { maps: communityMaps.list(user) });
+    if (!id && method === 'POST') return json(201, { map: communityMaps.create(user, await readJson(req)) });
+    if (id && play && method === 'POST') return json(200, { players: communityMaps.played(id, user) });
+    if (id && !play && method === 'GET') return json(200, { map: communityMaps.get(id, user) });
+    if (id && !play && method === 'PUT') return json(200, { map: communityMaps.update(id, user, await readJson(req)) });
+    if (id && !play && method === 'DELETE') { communityMaps.remove(id, user); return json(200, { ok: true }); }
+    return json(405, { error: 'Method not allowed.' });
+  } catch (err) {
+    if (err instanceof communityMaps.MapError) return json(err.status, { error: err.message });
+    throw err;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') return respond(res, 405, 'text/plain', 'Method not allowed');
   const url = new URL(req.url, 'http://local');
   const p = url.pathname;
+  if (p.startsWith('/api/transit/maps')) {
+    return mapsApi(req, res, p).catch((err) => { console.error(err); respond(res, 500, 'text/plain', 'Server error'); });
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') return respond(res, 405, 'text/plain', 'Method not allowed');
   try {
     if (p === '/healthz') return respond(res, 200, 'text/plain', 'ok');
     if (p === '/api/games') {

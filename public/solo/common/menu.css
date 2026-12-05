@@ -1,0 +1,76 @@
+/* Shared start menu for solo games: /solo/common/menu.js builds it.
+   Each game sets --accent (and may override the --sm-* colours for its theme). */
+.sm {
+  --sm-bg: rgba(10, 8, 28, .72); --sm-card: linear-gradient(170deg, rgba(36, 30, 78, .97), rgba(16, 13, 40, .97));
+  --sm-text: var(--text, #f6f3ff); --sm-muted: var(--muted, #b5addb); --sm-line: var(--line, rgba(255, 255, 255, .16));
+  --sm-chip: rgba(255, 255, 255, .06); --sm-ink: var(--accent);
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; overflow: auto;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  background: var(--sm-bg); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.sm[hidden] { display: none; }
+.sm-card {
+  width: min(460px, 100%); margin: auto; display: grid; gap: .9rem; text-align: center; color: var(--sm-text);
+  background: var(--sm-card); border: 1px solid var(--sm-line); border-radius: 24px;
+  padding: 1.2rem 1.3rem 1.4rem; box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+}
+.sm-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-height: 2rem; }
+.sm-back { color: var(--sm-muted); text-decoration: none; font-weight: 800; font-size: .95rem; }
+.sm-back:hover { color: var(--sm-text); }
+.sm-emoji { font-size: clamp(3rem, 12vw, 4.2rem); line-height: 1; }
+.sm-title { margin: 0; font-size: clamp(2rem, 1.5rem + 3vw, 2.8rem); font-weight: 900; color: var(--sm-text); }
+.sm-tag { margin: -.3rem 0 0; color: var(--sm-muted); }
+.sm-best { font-weight: 800; color: var(--sm-ink); min-height: 1.2em; }
+.sm-group { display: grid; gap: .4rem; text-align: left; }
+.sm-label { font-size: .8rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--sm-muted); }
+.sm-seg { display: flex; flex-wrap: wrap; gap: .4rem; }
+.sm-seg button {
+  flex: 1 1 auto; min-height: 2.75rem; padding: .45rem .9rem; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 800;
+  color: var(--sm-text); background: var(--sm-chip); border: 2px solid var(--sm-line); touch-action: manipulation;
+}
+.sm-seg button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.sm-seg button:focus-visible, .sm-play:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sm-play {
+  min-height: 3.4rem; border: 0; border-radius: 999px; cursor: pointer; font: inherit; font-size: 1.3rem; font-weight: 900;
+  background: var(--accent); color: #1b1733; touch-action: manipulation; transition: transform .08s;
+}
+.sm-play:active { transform: scale(.97); }
+.sm-row { display: flex; gap: .5rem; }
+.sm-row > * { flex: 1; }
+.sm-ghost {
+  min-height: 2.8rem; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 800;
+  background: transparent; color: var(--sm-text); border: 2px solid var(--sm-line);
+}
+.sm-how { text-align: left; border-top: 1px solid var(--sm-line); padding-top: .6rem; }
+.sm-how summary { cursor: pointer; font-weight: 800; color: var(--sm-muted); }
+.sm-how ul, .sm-how ol { margin: .5rem 0 0; padding-left: 1.2em; display: grid; gap: .35rem; }
+.sm-extra:empty { display: none; }
+
+/* Small portrait phones (iPhone SE size): a little tighter so menus with two option groups still fit. */
+@media (orientation: portrait) and (max-height: 640px) {
+  .sm-card { gap: .65rem; padding: .9rem 1.1rem 1.1rem; }
+  .sm-emoji { font-size: 2.6rem; }
+  .sm-title { font-size: 2rem; }
+  .sm-seg button { min-height: 2.6rem; }
+  .sm-play { min-height: 3rem; }
+}
+
+/* Short landscape screens (phones on their side): the card gets wider and tighter, the emoji sits
+   beside the title and option groups share a row, so the whole menu fits without scrolling. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sm-card {
+    width: min(640px, 100%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+    gap: .45rem .8rem; padding: .7rem 1.1rem .8rem;
+  }
+  .sm-card > * { flex: 1 1 100%; }
+  .sm-card > .sm-emoji, .sm-card > .sm-title { flex: 0 1 auto; }
+  .sm-card > .sm-group { flex: 1 1 13rem; }
+  .sm-top { min-height: 0; }
+  .sm-emoji { font-size: 2.1rem; }
+  .sm-title { font-size: 1.9rem; }
+  .sm-tag { margin: 0; }
+  .sm-seg button { min-height: 2.5rem; padding-block: .3rem; }
+  .sm-play, .sm-ghost { min-height: 2.8rem; }
+  .sm-play { font-size: 1.15rem; }
+  .sm-how { padding-top: .4rem; }
+}

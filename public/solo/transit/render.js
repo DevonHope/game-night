@@ -1,18 +1,32 @@
-// Transit Lines: canvas drawing (daytime, soft pastels). Everything is drawn in world units under one transform.
+// Transit Lines: canvas drawing (soft pastels, day or night). Everything is drawn in world units under one transform.
 import { metroLegs, sampleAt } from './geom.js';
 import { STATION_R, LINE_W, STATION_CAP, INTERCHANGE_CAP, BASE_CAP, CARRIAGE_CAP } from './sim.js';
 
-const BG_OUT = '#ebe4d6';      // beyond the open map
-const BG_CITY = '#f8f4ec';     // cream paper
-const RIVER = '#cfe5f0';
-const RIVER_MID = '#c3ddec';
-const BANK = '#a9cfe2';
-const STATION_FILL = '#ffffff';
-const STATION_EDGE = '#4b5064';
-const INK_SOFT = 'rgba(75,80,100,';  // + alpha + ')'
-const RIDER = '#5d6276';
-const ALARM = '#e5808a';       // soft coral, still reads as a warning
-const ARM = 'rgba(142,180,236,0.85)';
+// Two looks, both pastel: day (cream paper) and night (deep slate). game.js picks one.
+export const THEMES = {
+  day: {
+    out: '#ebe4d6', city: '#f8f4ec',
+    street: 'rgba(150,135,110,0.10)', avenue: 'rgba(150,135,110,0.17)',
+    roof: 'rgba(244,196,168,0.32)', park: 'rgba(168,214,186,0.38)',
+    water: '#cfe5f0', bank: 'rgba(120,175,205,0.55)',
+    stationFill: '#ffffff', stationEdge: '#4b5064', ink: 'rgba(75,80,100,', rider: '#5d6276',
+    casing: '#ffffff', trainInk: '#4b5064', trainEdge: 'rgba(75,80,100,0.45)',
+    alarm: '#e5808a', alarmSoft: 'rgba(229,128,138,0.22)', arm: 'rgba(142,180,236,0.85)',
+    vignette: 'rgba(150,125,90,0.10)',
+  },
+  night: {
+    out: '#14161f', city: '#1c1f2c',
+    street: 'rgba(190,200,235,0.05)', avenue: 'rgba(190,200,235,0.09)',
+    roof: 'rgba(187,163,230,0.10)', park: 'rgba(134,207,166,0.09)',
+    water: '#2c3e5c', bank: 'rgba(142,180,236,0.5)',
+    stationFill: '#1c1f2c', stationEdge: '#ecebf5', ink: 'rgba(236,235,245,', rider: '#cfcde0',
+    casing: '#1c1f2c', trainInk: '#1c1f2c', trainEdge: 'rgba(20,22,31,0.6)',
+    alarm: '#f2a0a8', alarmSoft: 'rgba(242,160,168,0.22)', arm: 'rgba(142,180,236,0.9)',
+    vignette: 'rgba(0,0,0,0.28)',
+  },
+};
+let T = THEMES.day;
+export function setTheme(name) { T = THEMES[name] || THEMES.day; }
 
 // ---------- shapes ----------
 export function addShape(ctx, shape, x, y, r) {
@@ -79,10 +93,7 @@ function city(g) {
     const s = 3 + Math.random() * 5;
     (Math.random() < 0.7 ? roofs : parks).push([x, y, s]);
   }
-  const river = new Path2D();
-  g.river.poly.forEach((p, i) => (i ? river.lineTo(p.x, p.y) : river.moveTo(p.x, p.y)));
-  river.closePath();
-  c = { streets, avenues, roofs, parks, river };
+  c = { streets, avenues, roofs, parks, water: g.water.path() };
   cityCache.set(g, c);
   return c;
 }
@@ -107,7 +118,7 @@ function roundRect(ctx, x, y, w, h, r) {
 // A pastel line on a thin white edge (keeps lines apart where they cross).
 function drawLine(ctx, pts, color, w, alpha = 1) {
   polyline(ctx, pts);
-  ctx.globalAlpha = 0.9 * alpha; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = w * 1.45; ctx.stroke();
+  ctx.globalAlpha = 0.9 * alpha; ctx.strokeStyle = T.casing; ctx.lineWidth = w * 1.45; ctx.stroke();
   ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
   ctx.globalAlpha = 1;
 }
@@ -130,23 +141,25 @@ export function render(ctx, g, view, ui, now) {
   const px = 1 / scale;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = BG_OUT; ctx.fillRect(0, 0, cw * dpr, ch * dpr);
+  ctx.fillStyle = T.out; ctx.fillRect(0, 0, cw * dpr, ch * dpr);
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const C = city(g);
 
   // city
-  ctx.fillStyle = BG_CITY; ctx.fillRect(0, 0, g.W, g.H);
-  ctx.strokeStyle = 'rgba(150,135,110,0.10)'; ctx.lineWidth = Math.max(1.2, px); strokeSegs(ctx, C.streets);
-  ctx.strokeStyle = 'rgba(150,135,110,0.17)'; ctx.lineWidth = Math.max(3, 2 * px); strokeSegs(ctx, C.avenues);
-  ctx.fillStyle = 'rgba(244,196,168,0.32)';
+  ctx.fillStyle = T.city; ctx.fillRect(0, 0, g.W, g.H);
+  ctx.strokeStyle = T.street; ctx.lineWidth = Math.max(1.2, px); strokeSegs(ctx, C.streets);
+  ctx.strokeStyle = T.avenue; ctx.lineWidth = Math.max(3, 2 * px); strokeSegs(ctx, C.avenues);
+  ctx.fillStyle = T.roof;
   ctx.beginPath(); for (const [x, y, s] of C.roofs) ctx.rect(x, y, s, s); ctx.fill();
-  ctx.fillStyle = 'rgba(168,214,186,0.38)';
+  ctx.fillStyle = T.park;
   ctx.beginPath(); for (const [x, y, s] of C.parks) ctx.rect(x, y, s * 1.6, s * 1.6); ctx.fill();
 
-  // river
-  ctx.fillStyle = RIVER; ctx.fill(C.river);
-  polyline(ctx, g.river.pts); ctx.strokeStyle = RIVER_MID; ctx.lineWidth = g.river.half; ctx.stroke();
+  // water (the outlines run past the map edge, so keep it inside the city)
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, g.W, g.H); ctx.clip();
+  ctx.fillStyle = T.water; ctx.fill(C.water, 'evenodd');
+  ctx.restore();
 
   const drag = ui.drag;
   const pulling = drag && drag.detach ? drag.detach : null; // a station being pulled off a line
@@ -171,7 +184,7 @@ export function render(ctx, g, view, ui, now) {
     const st = g.byId.get(drag.sid);
     ctx.save();
     ctx.setLineDash([LINE_W * 1.2, LINE_W]); ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = pulling.ok ? pulling.color : ALARM; ctx.lineWidth = LINE_W * 0.6;
+    ctx.strokeStyle = pulling.ok ? pulling.color : T.alarm; ctx.lineWidth = LINE_W * 0.6;
     ctx.beginPath(); ctx.moveTo(st.x, st.y); ctx.lineTo(drag.cur.x, drag.cur.y); ctx.stroke();
     ctx.restore();
     if (preview && preview.pts.length > 1) drawLine(ctx, preview.pts, preview.color, LINE_W, 0.9);
@@ -193,12 +206,13 @@ export function render(ctx, g, view, ui, now) {
     if (preview.pts.length > 1) drawLine(ctx, preview.pts, preview.color, LINE_W, 0.9);
   }
 
-  // tunnels: inside the river every line turns into a dashed underpass
+  // tunnels: over water every line turns into a dashed underpass
   ctx.save();
-  ctx.clip(C.river);
+  ctx.beginPath(); ctx.rect(0, 0, g.W, g.H); ctx.clip();
+  ctx.clip(C.water, 'evenodd');
   const tunnelPaths = g.lines.filter((L) => L.id !== editing && L.tunnels).map((L) => [L.path.pts, L.color]);
   if (preview && preview.pts.length > 1) tunnelPaths.push([preview.pts, preview.color]);
-  ctx.strokeStyle = RIVER; ctx.lineWidth = LINE_W * 3.2;
+  ctx.strokeStyle = T.water; ctx.lineWidth = LINE_W * 3.2;
   for (const [pts] of tunnelPaths) { polyline(ctx, pts); ctx.stroke(); }
   for (const [pts, color] of tunnelPaths) {
     polyline(ctx, pts);
@@ -207,11 +221,13 @@ export function render(ctx, g, view, ui, now) {
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   ctx.restore();
+  // banks
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, g.W, g.H); ctx.clip();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = BANK; ctx.globalAlpha = 0.55; ctx.lineWidth = Math.max(1.5, 1.2 * px);
-  polyline(ctx, g.river.left); ctx.stroke();
-  polyline(ctx, g.river.right); ctx.stroke();
-  ctx.globalAlpha = 1;
+  ctx.strokeStyle = T.bank; ctx.lineWidth = Math.max(1.5, 1.2 * px);
+  ctx.stroke(C.water);
+  ctx.restore();
 
   // line-end tabs (drag them to extend or shorten)
   for (const L of g.lines) {
@@ -238,28 +254,28 @@ export function render(ctx, g, view, ui, now) {
     const k = age < 0.45 ? easeOutBack(Math.max(0.01, age / 0.45)) : 1;
     const r = STATION_R * k;
     if (age < 1.2) {
-      ctx.strokeStyle = STATION_EDGE; ctx.globalAlpha = Math.max(0, 1 - age / 1.2) * 0.6; ctx.lineWidth = 2 * px + 1;
+      ctx.strokeStyle = T.stationEdge; ctx.globalAlpha = Math.max(0, 1 - age / 1.2) * 0.6; ctx.lineWidth = 2 * px + 1;
       ctx.beginPath(); ctx.arc(s.x, s.y, r + age * 45, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
     }
     if (ui.hoverStation === s.id || (drag && drag.hover === s.id)) {
-      ctx.fillStyle = INK_SOFT + '0.08)';
+      ctx.fillStyle = T.ink + '0.08)';
       ctx.beginPath(); ctx.arc(s.x, s.y, STATION_R * 2.1, 0, Math.PI * 2); ctx.fill();
     }
     if (ui.armInterchange && !s.interchange) {
-      ctx.strokeStyle = ARM; ctx.lineWidth = 2.5 * px + 1;
+      ctx.strokeStyle = T.arm; ctx.lineWidth = 2.5 * px + 1;
       ctx.beginPath(); ctx.arc(s.x, s.y, STATION_R * (1.9 + 0.2 * pulse), 0, Math.PI * 2); ctx.stroke();
     }
     if (s.interchange) {
       ctx.beginPath(); addShape(ctx, s.shape, s.x, s.y, r * 1.55);
-      ctx.fillStyle = STATION_FILL; ctx.fill();
-      ctx.strokeStyle = STATION_EDGE; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = T.stationFill; ctx.fill();
+      ctx.strokeStyle = T.stationEdge; ctx.lineWidth = 2.6; ctx.stroke();
     }
     ctx.beginPath(); addShape(ctx, s.shape, s.x, s.y, r);
-    ctx.fillStyle = STATION_FILL; ctx.fill();
-    ctx.strokeStyle = STATION_EDGE; ctx.lineWidth = 3.4; ctx.stroke();
+    ctx.fillStyle = T.stationFill; ctx.fill();
+    ctx.strokeStyle = T.stationEdge; ctx.lineWidth = 3.4; ctx.stroke();
     if (pulling && drag.sid === s.id) {
       const m = STATION_R * 0.55;
-      ctx.strokeStyle = pulling.ok ? pulling.color : ALARM; ctx.lineWidth = 3.2;
+      ctx.strokeStyle = pulling.ok ? pulling.color : T.alarm; ctx.lineWidth = 3.2;
       ctx.beginPath(); ctx.moveTo(s.x - m, s.y - m); ctx.lineTo(s.x + m, s.y + m);
       ctx.moveTo(s.x + m, s.y - m); ctx.lineTo(s.x - m, s.y + m); ctx.stroke();
     }
@@ -267,9 +283,9 @@ export function render(ctx, g, view, ui, now) {
     if (s.crowd > 0 || g.lost === s.id) {
       const rr = STATION_R * (s.interchange ? 2.35 : 1.95);
       ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(229,128,138,0.22)';
+      ctx.strokeStyle = T.alarmSoft;
       ctx.beginPath(); ctx.arc(s.x, s.y, rr, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = ALARM;
+      ctx.strokeStyle = T.alarm;
       if (s.crowd > 0.5 || g.lost === s.id) {
         ctx.globalAlpha = 0.18 + 0.22 * pulse; ctx.lineWidth = 12;
         ctx.beginPath(); ctx.arc(s.x, s.y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.crowd); ctx.stroke();
@@ -295,13 +311,13 @@ export function render(ctx, g, view, ui, now) {
   for (const [key, list] of riders) {
     ctx.beginPath();
     for (const [shape, x, y] of list) addShape(ctx, shape, x, y, 4.2);
-    ctx.fillStyle = key === 'over' ? ALARM : RIDER; ctx.fill();
+    ctx.fillStyle = key === 'over' ? T.alarm : T.rider; ctx.fill();
   }
 
   // delivery pops
   for (const f of g.fx) {
     const a = (g.t - f.t) / 0.8;
-    ctx.strokeStyle = STATION_EDGE; ctx.globalAlpha = Math.max(0, 0.45 * (1 - a)); ctx.lineWidth = 2;
+    ctx.strokeStyle = T.stationEdge; ctx.globalAlpha = Math.max(0, 0.45 * (1 - a)); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(f.x, f.y, STATION_R + 4 + a * 22, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -309,15 +325,15 @@ export function render(ctx, g, view, ui, now) {
   // lost station spotlight
   if (g.over && g.lost) {
     const s = g.byId.get(g.lost);
-    ctx.strokeStyle = ALARM; ctx.globalAlpha = 0.6 * pulse; ctx.lineWidth = 3;
+    ctx.strokeStyle = T.alarm; ctx.globalAlpha = 0.6 * pulse; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(s.x, s.y, STATION_R * (3 + pulse), 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
-  // faint warm vignette in screen space
+  // faint vignette in screen space
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const vg = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.4, cw / 2, ch / 2, Math.hypot(cw, ch) * 0.62);
-  vg.addColorStop(0, 'rgba(150,125,90,0)'); vg.addColorStop(1, 'rgba(150,125,90,0.10)');
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, T.vignette);
   ctx.fillStyle = vg; ctx.fillRect(0, 0, cw, ch);
 }
 
@@ -344,7 +360,7 @@ function drawTrain(ctx, g, tr) {
     const l = c === 0 ? len : len - 4;
     ctx.fillStyle = L.color;
     ctx.beginPath(); roundRect(ctx, -l / 2, -w / 2, l, w, 3.5); ctx.fill();
-    ctx.strokeStyle = INK_SOFT + '0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.strokeStyle = T.trainEdge; ctx.lineWidth = 1.2; ctx.stroke();
     // riders on board, drawn in soft charcoal on the pastel body
     const seats = c === 0 ? BASE_CAP : CARRIAGE_CAP, cols = seats / 2;
     ctx.beginPath();
@@ -352,7 +368,19 @@ function drawTrain(ctx, g, tr) {
       const col = k % cols, row = Math.floor(k / cols);
       addShape(ctx, tr.cargo[seat], -l / 2 + (l / cols) * (col + 0.5), (row ? 1 : -1) * 2.8, 2.3);
     }
-    ctx.fillStyle = STATION_EDGE; ctx.fill();
+    ctx.fillStyle = T.trainInk; ctx.fill();
     ctx.restore();
   }
 }
+
+// A small picture of a map's water (menu and editor previews). water must be built for w × h.
+export function drawMapPreview(ctx, water, w, h, theme = T) {
+  ctx.fillStyle = theme.city; ctx.fillRect(0, 0, w, h);
+  const p = water.path();
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
+  ctx.fillStyle = theme.water; ctx.fill(p, 'evenodd');
+  ctx.strokeStyle = theme.bank; ctx.lineWidth = 1; ctx.stroke(p);
+  ctx.restore();
+}
+export function currentTheme() { return T; }
