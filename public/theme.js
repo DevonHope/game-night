@@ -9,6 +9,9 @@
   let key = root.dataset.themeKey || 'home';
   let account = null; // the account's choices once known; null for guests
   let touched = false; // changed on this page: a late answer from the server must not undo it
+  // Inside the Android app (pages served from the app's own assets) there is no server:
+  // the choice stays on the phone, and the app hears about it to colour its system bars.
+  const inApp = location.hostname === 'appassets.androidplatform.net';
 
   const storeKey = (k) => `gn.${k}.theme`;
   const local = (k) => { try { return localStorage.getItem(storeKey(k)); } catch { return null; } };
@@ -30,6 +33,7 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = night ? '#1c1f2c' : '#f6f1e7';
     document.querySelectorAll('.theme-btn').forEach(paint);
+    if (inApp && window.TransitApp) window.TransitApp.postMessage(JSON.stringify({ theme: mode() }));
     if (changed) listeners.forEach((fn) => fn(mode()));
   }
 
@@ -67,7 +71,7 @@
   apply(wanted(key));
 
   // One request per page load (not a poll): the account's choices win over this browser's.
-  fetch('/api/prefs', { credentials: 'same-origin', cache: 'no-store' })
+  if (!inApp) fetch('/api/prefs', { credentials: 'same-origin', cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
       if (!d || !d.signedIn) return;
