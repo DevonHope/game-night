@@ -2,6 +2,7 @@
 /dist/
 /build/
 /app/build/
+/lan/build/
 /.gradle/
 /.kotlin/
 /local.properties
@@ -11,3 +12,5 @@
 /keystore/
 /keystore.properties
 *.jks
+# esbuild for host/build.mjs (build.sh installs it)
+/host/node_modules/

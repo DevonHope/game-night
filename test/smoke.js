@@ -2,6 +2,7 @@
 // Plays every game start to finish over real WebSockets with bot players.
 // Usage: set -a; . ./.env; set +a; node test/smoke.js [baseUrl]
 // (same settings as the server under test; default ws://localhost:18080)
+// The Android app's end-to-end test (android/transit/host/test/e2e.js) reuses play().
 const WebSocket = require('ws');
 const assert = require('assert');
 
@@ -9,15 +10,16 @@ const BASE = (process.argv[2] || 'ws://localhost:18080') + '/ws';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Client {
-  constructor(label) {
+  constructor(label, url = BASE) {
     this.label = label;
+    this.url = url;
     this.state = null;
     this.errors = [];
     this.inbox = [];
   }
   open(headers = {}) {
     return new Promise((resolve, reject) => {
-      this.ws = new WebSocket(BASE, { headers });
+      this.ws = new WebSocket(this.url, { headers });
       this.ws.on('open', resolve);
       this.ws.on('error', reject);
       this.ws.on('message', (raw) => {
@@ -48,14 +50,15 @@ class Client {
   close() { this.ws.close(); }
 }
 
-const auth = require('../lib/auth');
-const signedIn = { Cookie: `gn_session=${auth.sign({ sub: 'test', name: 'Test Admin', exp: Date.now() + 10 * 60000 })}` };
+// a host's session cookie (made on first use: the server's settings must be in the environment)
+let session = null;
+const signedIn = () => (session ||= { Cookie: `gn_session=${require('../lib/auth').sign({ sub: 'test', name: 'Test Admin', exp: Date.now() + 10 * 60000 })}` });
 
 // Day or night per game, saved on the signed-in player's account.
 async function themePrefs() {
   const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
   const json = { 'Content-Type': 'application/json' };
-  const put = (body, headers = {}) => fetch(`${HTTP}/api/prefs/theme`, { method: 'PUT', headers: { ...json, ...signedIn, ...headers }, body: JSON.stringify(body) });
+  const put = (body, headers = {}) => fetch(`${HTTP}/api/prefs/theme`, { method: 'PUT', headers: { ...json, ...signedIn(), ...headers }, body: JSON.stringify(body) });
   const get = (headers) => fetch(`${HTTP}/api/prefs`, { headers }).then((r) => r.json());
   assert.deepEqual(await get({}), { signedIn: false }, 'guests are told to keep it in the browser');
   assert.equal((await fetch(`${HTTP}/api/prefs/theme`, { method: 'PUT', headers: json, body: '{"key":"home","mode":"night"}' })).status, 401);
@@ -66,8 +69,8 @@ async function themePrefs() {
   assert.equal((await put({ key: 'room.mines', mode: 'night' })).status, 400, 'mines is not a room game');
   assert.equal((await put({ key: 'home', mode: 'dusk' })).status, 400);
   assert.equal((await put({ key: 'home', mode: 'night' }, { Origin: 'https://evil.example' })).status, 403, 'other sites cannot change it');
-  assert.equal((await fetch(`${HTTP}/api/prefs/theme`, { method: 'PUT', headers: signedIn, body: '{"key":"home","mode":"night"}' })).status, 403, 'JSON only');
-  const mine = await get(signedIn);
+  assert.equal((await fetch(`${HTTP}/api/prefs/theme`, { method: 'PUT', headers: signedIn(), body: '{"key":"home","mode":"night"}' })).status, 403, 'JSON only');
+  const mine = await get(signedIn());
   assert.equal(mine.signedIn, true);
   assert.equal(mine.theme['solo.mines'], 'night');
   assert.equal(mine.theme['room.quartets'], 'day');
@@ -85,22 +88,31 @@ async function guestCannotCreate() {
   console.log('✓ starting a room needs a sign-in');
 }
 
-async function play(gameId, nPlayers, { board = 'custom' } = {}) {
-  const admin = new Client('P0');
-  await admin.open(signedIn);
+// Who starts the room and how the others connect can be swapped (the app's test hosts on a phone).
+async function websiteHost() {
+  const c = new Client('P0');
+  await c.open(signedIn());
+  return c;
+}
+async function websiteGuest(label) {
+  const c = new Client(label);
+  await c.open();
+  return c;
+}
+
+async function play(gameId, nPlayers, { board = 'custom', host = websiteHost, guest = websiteGuest } = {}) {
+  const admin = await host();
   admin.send({ t: 'create', game: gameId, name: 'Bot 0' });
   const { code } = await admin.waitMsg('joined');
   const players = [admin];
   for (let i = 1; i < nPlayers; i++) {
-    const c = new Client(`P${i}`);
-    await c.open();
+    const c = await guest(`P${i}`);
     c.send({ t: 'join', code, name: `Bot ${i}` });
     await c.waitMsg('joined');
     players.push(c);
   }
   // duplicate name rejected
-  const dup = new Client('dup');
-  await dup.open();
+  const dup = await guest('dup');
   dup.send({ t: 'join', code, name: 'bot 1' });
   assert.match((await dup.waitMsg('joinError')).msg, /already has that name|room is full/);
   dup.close();
@@ -374,7 +386,9 @@ async function heistRules() {
   console.log('✓ wordheist rules: even word split, 9/8/7/1 key, clue checks, hidden key, alarm, win from 2 left, random board');
 }
 
-(async () => {
+module.exports = { Client, play };
+
+if (require.main === module) (async () => {
   sprintRules();
   quartetsRules();
   await heistRules();

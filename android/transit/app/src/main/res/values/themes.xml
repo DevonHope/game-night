@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Shown for the moment before the page draws (and as the Android 12+ splash). -->
-    <style name="Theme.TransitLines" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.GameNight" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/day_bg</item>
         <item name="android:colorBackground">@color/day_bg</item>
     </style>

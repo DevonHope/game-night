@@ -601,7 +601,7 @@ document.addEventListener('visibilitychange', () => {
 // The Android app calls these: Back closes what is open, then pauses into the menu, and only
 // leaves the app from the menu; pause runs when the app goes to the background.
 if (IN_APP) {
-  window.TransitHooks = Object.freeze({
+  window.AppHooks = Object.freeze({
     back() {
       if (picker.isOpen) { picker.close(); return true; }
       if (mode === 'menu') return false;

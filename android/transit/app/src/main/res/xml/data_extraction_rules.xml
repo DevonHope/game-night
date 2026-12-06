@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: back up and transfer everything (best scores, chosen map, day/night). -->
+<!-- Android 12+: back up and transfer everything (best scores, chosen maps, day/night, player name). -->
 <data-extraction-rules>
     <cloud-backup />
     <device-transfer />

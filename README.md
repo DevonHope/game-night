@@ -116,33 +116,52 @@ smoke test defaults to `ws://localhost:18080`).
 
 Rooms live in memory. A restart closes open rooms; players see "server restarting" and can rejoin new rooms.
 
-## Transit Lines Android app
+## Game Night Android app
 
-`android/transit/` wraps Transit Lines in a small Android app (Android 8+) that plays entirely
-offline. The app asks for no permissions, not even internet access. It shows the same web game,
-copied into the APK with all 215 city maps and served from WebView's private asset domain. When
-the page sees it is running in the app, it hides what needs the server: the arrow back to the
-site, community maps and the map editor. The phone's Back button closes the map list or pauses
-into the menu, and from the menu it leaves the app. Leaving the app pauses the game. Day/night,
-best scores and the chosen map are kept on the phone.
+`android/transit/` builds Game Night as an Android app (Android 8+) that plays every game with
+no internet. It started as the Transit Lines app and keeps its package name, so it installs as
+an update over it. The site's pages are copied into the APK and served from WebView's private
+asset domain, and the pages never reach the internet: the app refuses any request outside its
+own files. The app has no accounts, community maps or map editor, because those need the
+server. Day/night, best scores, chosen maps and your player name stay on the phone.
+
+**Room games, hosted on a phone.** The phone that starts a room runs it: the room page loads
+`host/engine.js`, which is the website's own `lib/room.js` and `games/*`, bundled for the page
+by `android/transit/host/build.mjs`. Other players don't need the app. They join the host's
+hotspot or the same Wi-Fi, then scan the QR code in the lobby or open the invite link
+(`http://<host phone>:8080/ABCD`) in their browser. The app's small web server
+(`android/transit/lan/`) serves them the room page and its WebSocket, and relays their messages
+to the host's page over WebView's message channel (`HostRelay`). Only the host phone can start
+rooms. A notification keeps the room alive while the host steps out (to turn on the hotspot,
+say), and the screen stays on while hosting. Leaving the room page closes the room, and the
+others are told. The phone's Back button asks before it does.
+
+Permissions: `INTERNET` (Android needs it for the socket other phones connect to; nothing goes
+to the internet), plus a foreground service and its notification for hosting.
 
 ```bash
-android/transit/build.sh                          # lint, unit tests, signed dist/TransitLines-<version>.apk
+android/transit/build.sh                          # tests, lint, signed dist/GameNight-<version>.apk
 android/transit/build.sh --publish data/downloads # also offer it on the site
 ```
 
-The build runs in Docker, so no JDK or Android SDK is needed. Once a build is published, signed-in
-players see "Get the Android app" in Transit's menu. The site serves it from
-`DATA_DIR/downloads/` (`transit-lines.apk` + `info.json`), behind sign-in, and nothing about it
-goes in the image or in git.
+The build runs in Docker, so no JDK, Android SDK or Node is needed. It runs the `:lan` tests (the
+guest server with real sockets), the app's unit tests and lint. To test hosting end to end on a
+computer, run the guest server with `gradle :lan:harness --args="<guest port> <bridge port>
+<www>"` and then `node android/transit/host/test/e2e.js <www> <guest port> <bridge port>`: the
+website's smoke-test bots play every room game through the app's server against the bundled
+engine.
+
+Once a build is published, signed-in players see "Get the Android app" in Transit's menu. The
+site serves it from `DATA_DIR/downloads/` (`transit-lines.apk` + `info.json`), behind sign-in,
+and nothing about it goes in the image or in git.
 
 - **Signing key:** the first build makes one in `~/.config/game-night/transit-keystore`
   (set `TRANSIT_KEY_DIR` to keep it elsewhere). Back it up. Android only installs an update
   signed with the same key, so if the key is lost, players must uninstall the app (and lose
   their scores) before they can install a new one.
 - **New release:** raise `versionCode` (and `versionName`) in `android/transit/app/build.gradle.kts`,
-  then build and publish. The app ships the game files as they were at build time, so rebuild
-  it after changing the game.
+  then build and publish. The app ships the pages as they were at build time, so rebuild it
+  after changing a game.
 
 ## Security
 

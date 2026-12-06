@@ -64,12 +64,53 @@ export function morph(from, to) {
   for (let i = newKids.length; i < oldKids.length; i++) oldKids[i].remove();
 }
 
+// The Android app serves these pages from its own files at this address.
+export const IN_APP = location.hostname === 'appassets.androidplatform.net';
+
+/**
+ * In the Android app the phone is the server: the website's room code runs right here in the
+ * page (/host/engine.js) and the app passes other phones' messages in and out. Same interface
+ * as connect(), plus `lan`: where other phones can reach this one, kept up to date.
+ */
+function hostHere({ onOpen, onMessage, onStatus }) {
+  let link = null;
+  let lastSeq = 0;
+  const changes = [];
+  const lan = { native: false, ready: false, urls: [], error: null, onChange: (fn) => changes.push(fn) };
+  import('/host/engine.js').then(({ startHost }) => {
+    link = startHost((text) => {
+      const m = JSON.parse(text);
+      if (m.t === 'joined') lastSeq = 0; // a new room counts from 1
+      if (m.t === 'state') {
+        if (m.seq <= lastSeq) return;
+        lastSeq = m.seq;
+      }
+      onMessage(m);
+    }, (info) => {
+      Object.assign(lan, info);
+      for (const fn of changes) fn();
+    });
+    onStatus?.(true);
+    onOpen?.();
+  });
+  return {
+    send(m) {
+      if (!link) return false;
+      link.send(JSON.stringify(m));
+      return true;
+    },
+    stop() {},
+    lan,
+  };
+}
+
 /**
  * One WebSocket to the game server. The server pushes the full state for this
  * screen after every change; we only send player actions. Reconnects with
  * exponential backoff + jitter, and pings so a dead link is noticed quickly.
  */
 export function connect({ onOpen, onMessage, onStatus }) {
+  if (IN_APP) return hostHere({ onOpen, onMessage, onStatus });
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   let ws = null;
   let attempt = 0;

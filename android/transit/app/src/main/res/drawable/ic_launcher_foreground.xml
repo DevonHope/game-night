@@ -1,23 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Three pastel metro lines with a circle, square and triangle station, inside the 66dp safe zone. -->
+<!-- A die showing five, its pips in the games' pastels, inside the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:strokeColor="#8EB4EC" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M30,42 L58,42 L76,60" />
-    <path android:strokeColor="#F2A3BD" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M44,30 L44,58 L58,72" />
-    <path android:strokeColor="#9ED8B6" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M32,72 L78,72" />
-    <!-- interchange: circle -->
-    <path android:fillColor="#FFFFFF" android:strokeColor="#3F4254" android:strokeWidth="3"
-        android:pathData="M37,42 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
-    <!-- square -->
-    <path android:fillColor="#FFFFFF" android:strokeColor="#3F4254" android:strokeWidth="3"
-        android:pathData="M64,66 L76,66 L76,78 L64,78 Z" />
-    <!-- triangle -->
-    <path android:fillColor="#FFFFFF" android:strokeColor="#3F4254" android:strokeWidth="3" android:strokeLineJoin="round"
-        android:pathData="M76,52 L83,64 L69,64 Z" />
+    <group android:rotation="-12" android:pivotX="54" android:pivotY="54">
+        <path android:fillColor="#FFFFFF" android:strokeColor="#3F4254" android:strokeWidth="3.5"
+            android:pathData="M41,31 L67,31 A10,10 0 0 1 77,41 L77,67 A10,10 0 0 1 67,77 L41,77 A10,10 0 0 1 31,67 L31,41 A10,10 0 0 1 41,31 Z" />
+        <path android:fillColor="#F2A3BD" android:pathData="M37,43 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+        <path android:fillColor="#8EB4EC" android:pathData="M59,43 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+        <path android:fillColor="#C4AEF0" android:pathData="M48,54 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+        <path android:fillColor="#9ED8B6" android:pathData="M37,65 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+        <path android:fillColor="#F3D58A" android:pathData="M59,65 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+    </group>
 </vector>

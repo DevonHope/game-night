@@ -33,7 +33,7 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = night ? '#1c1f2c' : '#f6f1e7';
     document.querySelectorAll('.theme-btn').forEach(paint);
-    if (inApp && window.TransitApp) window.TransitApp.postMessage(JSON.stringify({ theme: mode() }));
+    if (inApp && window.GameNightApp) window.GameNightApp.postMessage(JSON.stringify({ theme: mode() }));
     if (changed) listeners.forEach((fn) => fn(mode()));
   }
 

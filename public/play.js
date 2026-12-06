@@ -1,4 +1,4 @@
-import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL } from '/common.js';
+import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL, IN_APP } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
 import { board as wsBoard, keyboard as wsKeyboard, racerCard, bindKeys, typeKey } from '/wordsprint/ui.js';
 import { grid as qtGrid, foundRow, mistakes as qtMistakes, racerCard as qtRacer, toggle as qtToggle, keepOrder, shuffled } from '/quartets/ui.js';
@@ -68,6 +68,28 @@ const conn = connect({
   },
 });
 
+// In the app, other phones' invite link changes when this phone joins a hotspot or Wi-Fi.
+if (IN_APP) conn.lan.onChange(rerender);
+
+// The phone's Back button in the app (MainActivity asks this first).
+if (IN_APP) {
+  window.AppHooks = Object.freeze({
+    back() {
+      if (!session) return false; // not in a room: back to the list
+      if (confirm('Close the room? Everyone else will be disconnected.')) leaveRoom();
+      return true;
+    },
+    pause() {},
+  });
+}
+
+function leaveRoom() {
+  conn.send({ t: 'leave' });
+  session = null;
+  localStorage.removeItem(SESSION);
+  location.href = '/#together';
+}
+
 function request(msg) {
   pending = { msg };
   conn.send(msg);
@@ -85,9 +107,10 @@ async function showEntry(error) {
   // day or night is remembered per game: switch to this room's game as soon as it's known
   GNTheme.use(newGame ? `room.${newGame}` : 'home');
   if (newGame) return showCreate(error);
+  if (IN_APP) return showClosed(); // rooms in the app live only as long as their page
   if (urlCode) {
-    const res = await fetch(`/api/room/${urlCode}`);
-    if (res.ok) return showInvite(await res.json(), error);
+    const res = await fetch(`/api/room/${urlCode}`).catch(() => null); // the host may be gone
+    if (res?.ok) return showInvite(await res.json(), error);
     return showCodeForm(error || `Room ${urlCode} doesn't exist any more. Ask for a new invite link.`);
   }
   return showCodeForm(error);
@@ -112,7 +135,9 @@ async function showCreate(error) {
       h('div', { class: 'game-emoji' }, g.emoji),
       h('h1', null, `Start ${g.name}`),
       h('p', { class: 'muted' }, g.tagline),
-      h('p', { class: 'muted small' }, `${g.minPlayers}–${g.maxPlayers} players. You'll get an invite link to share.`)),
+      h('p', { class: 'muted small' }, IN_APP
+        ? `${g.minPlayers}–${g.maxPlayers} players. Friends on your hotspot or Wi-Fi join from their phone's browser. No internet needed.`
+        : `${g.minPlayers}–${g.maxPlayers} players. You'll get an invite link to share.`)),
     error && h('p', { class: 'error' }, error),
     h('form', { class: 'entry-form', onsubmit: (e) => { e.preventDefault(); localStorage.setItem('gn.name', name.value.trim()); request({ t: 'create', game: g.id, name: name.value }); } },
       h('label', null, 'Your name in the game', name),
@@ -141,6 +166,14 @@ function showInvite(room, error) {
   name.focus();
 }
 
+function showClosed() {
+  shell(
+    h('h1', null, 'This room has closed'),
+    h('p', { class: 'muted' }, 'A room on this phone closes when you leave it. Start a new one any time.'),
+    h('p', { class: 'center' }, h('a', { class: 'btn primary big', href: '/#together' }, 'All games')),
+  );
+}
+
 function showCodeForm(error) {
   const code = h('input', { name: 'code', maxlength: 4, placeholder: 'ABCD', autocapitalize: 'characters', spellcheck: 'false', required: true });
   code.addEventListener('input', () => { code.value = code.value.toUpperCase().replace(/[^A-Z]/g, ''); });
@@ -161,6 +194,33 @@ function showCodeForm(error) {
 
 const input = (value) => conn.send({ t: 'input', value });
 const inviteUrl = (code) => `${location.origin}/${code}`;
+const bare = (url) => url.replace(/^https?:\/\//, '');
+
+// In the app: the link works for phones on this phone's hotspot or the same Wi-Fi.
+function appInviteBox(code) {
+  const { native, ready, urls, error } = conn.lan;
+  const note = (...kids) => h('div', { class: 'invite-box' }, ...kids);
+  if (!native) return note(h('p', { class: 'muted small' }, 'This phone\u2019s Android System WebView is too old to host other players. Update it from the Play Store.'));
+  if (error) return note(h('p', { class: 'error' }, error));
+  if (!ready) return note(h('p', { class: 'muted small' }, 'Getting ready for other players\u2026'));
+  if (!urls.length) {
+    return note(
+      h('p', null, h('b', null, 'Turn on your hotspot, or join the same Wi-Fi as your friends.')),
+      h('p', { class: 'muted small' }, 'The invite link and QR code appear here as soon as this phone is on a network. No internet needed.'));
+  }
+  const url = `${urls[0]}/${code}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { toast(url); }
+  };
+  return note(
+    h('p', { class: 'muted small' }, 'Friends on your hotspot or Wi-Fi scan this with their camera'),
+    h('img', { class: 'qr', src: `/qr.svg?text=${encodeURIComponent(url)}`, alt: 'QR code for the invite link' }),
+    h('p', { class: 'invite-url' }, bare(url)),
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: copy }, 'Copy link')),
+    h('p', { class: 'muted small' }, `Or open ${bare(urls[0])} in their browser and enter code `, h('b', { class: 'code' }, code)),
+    urls.length > 1 && h('p', { class: 'muted small' }, `On another network? Try ${urls.slice(1).map(bare).join(' or ')}`),
+  );
+}
 
 function progressChips(progress) {
   if (!progress?.length) return null;
@@ -170,6 +230,7 @@ function progressChips(progress) {
 }
 
 function inviteBox(code) {
+  if (IN_APP) return appInviteBox(code);
   const url = inviteUrl(code);
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { toast(url); }
@@ -286,13 +347,9 @@ const VIEWS = {
               s.games.map((g) => h('option', { value: g.id, selected: g.id === m.game.id }, `${g.emoji} ${g.name} (${g.min}–${g.max})`)))))
         : h('p', { class: 'waiting' }, `Waiting for ${m.admin} to start…`),
       h('details', { class: 'howto', open: true }, h('summary', null, 'How to play'), h('ol', null, s.howTo.map((x) => h('li', null, x)))),
-      h('button', {
-        class: 'btn ghost small', onclick: () => {
-          conn.send({ t: 'leave' });
-          session = null; localStorage.removeItem(SESSION);
-          location.href = '/#together';
-        },
-      }, 'Leave room'),
+      IN_APP
+        ? h('button', { class: 'btn ghost small', onclick: () => { if (confirm('Close the room? Everyone else will be disconnected.')) leaveRoom(); } }, 'Close room')
+        : h('button', { class: 'btn ghost small', onclick: leaveRoom }, 'Leave room'),
     ];
   },
 

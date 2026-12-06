@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "TransitLines"
-include(":app")
+rootProject.name = "GameNight"
+include(":app", ":lan")
