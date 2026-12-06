@@ -22,7 +22,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "overpass")
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "public", "solo", "transit", "maps", "cities"))
 UA = "game-night-citymaps/1.0 (self-hosted hobby game)"
-ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
+# public Overpass servers; a failed try moves on to the next one
+ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+             "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
 
 KM = 16                    # map side
 GRID = 128                 # output cells per side
@@ -71,7 +73,7 @@ out geom;"""
 
 
 # ---------------------------------------------------------------- Overpass
-PRIMARY = 0  # index into ENDPOINTS (--endpoint), so two runs can share the work
+PRIMARY = 0  # the server asked first (--endpoint), so parallel runs share the work
 
 
 def overpass(city_id, lat, lon, log):
@@ -90,9 +92,9 @@ def overpass_bbox(name, box, log):
         with gzip.open(path, "rt") as f:
             return json.load(f)
     os.makedirs(CACHE, exist_ok=True)
-    delay = 15
-    for attempt in range(10):
-        url = ENDPOINTS[(PRIMARY + (attempt % 2 if attempt >= 2 else 0)) % len(ENDPOINTS)]
+    delay = 10
+    for attempt in range(12):
+        url = ENDPOINTS[(PRIMARY + attempt) % len(ENDPOINTS)]
         try:
             r = requests.post(url, data={"data": q}, headers={"User-Agent": UA}, timeout=240)
             if r.status_code == 200:
@@ -110,7 +112,7 @@ def overpass_bbox(name, box, log):
         except (requests.RequestException, ValueError) as e:
             log(f"  overpass error {type(e).__name__}: {str(e)[:120]}")
         time.sleep(delay)
-        delay = min(delay * 2, 300)
+        delay = min(delay * 2, 120)
     raise RuntimeError("Overpass failed after retries")
 
 
@@ -498,7 +500,7 @@ def main():
     ap.add_argument("--index-only", action="store_true", help="rewrite index.json from the map files, fetch nothing")
     ap.add_argument("--outer", action="store_true", help="only add outer rings to map files that have none")
     ap.add_argument("--force", action="store_true", help="with --outer: rebuild rings that exist")
-    ap.add_argument("--endpoint", type=int, default=0, help="which Overpass server to ask first (0 or 1)")
+    ap.add_argument("--endpoint", type=int, default=0, help="which Overpass server to ask first (index into ENDPOINTS)")
     args = ap.parse_args()
     global PRIMARY
     PRIMARY = args.endpoint

@@ -34,8 +34,9 @@ From the repo root (Docker, since the host has no numpy/scipy):
 
 `python build.py london paris` rebuilds only those cities (index.json still
 lists every file). `python build.py --outer [ids]` adds outer rings to map files
-that have none (`--force` rebuilds them); `--endpoint 1` asks the second Overpass
-server first, so two runs on different cities can share the work.
+that have none (`--force` rebuilds them); `--endpoint N` asks Overpass server N
+first (a failed try moves on to the next), so parallel runs on different cities
+share the work.
 `python build.py --index-only` rewrites index.json (names plus the
 64×64 card previews in `p`) from the map files without fetching anything. Contact sheets: `python sheets.py ../../public/solo/transit/maps/cities /some/dir/citymaps`.
 
