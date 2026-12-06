@@ -132,6 +132,13 @@ async function play(gameId, nPlayers, { board = 'custom' } = {}) {
         const W = require('../games').wordsprint;
         const guess = Math.random() < 0.15 ? 'qzxjv' : W.ANSWERS[Math.floor(Math.random() * W.ANSWERS.length)];
         p.send({ t: 'input', value: { guess } });
+      } else if (v.type === 'quartets' && v.phase === 'play' && !v.solved && !v.out) {
+        // a bot taps four random words, never the same four twice in a round
+        if (p.qtKey !== v.key) { p.qtKey = v.key; p.qtTried = new Set(); }
+        let pick;
+        do pick = v.tiles.slice().sort(() => Math.random() - 0.5).slice(0, 4); while (p.qtTried.has(pick.slice().sort().join('|')));
+        p.qtTried.add(pick.slice().sort().join('|'));
+        p.send({ t: 'input', value: { pick } });
       } else if (v.type === 'board') {
         if (v.canClue) p.send({ t: 'input', value: { action: 'clue', word: 'QUUX', count: '2' } });
         else if (v.canGuess) {
@@ -186,6 +193,69 @@ function sprintRules() {
   assert.equal(c.score, 0, 'no guesses after the round');
   room.clearTimer();
   console.log('✓ wordsprint rules: marks with repeated letters, word list, hidden letters, scoring by tries and place, round end');
+}
+
+function quartetsRules() {
+  const core = require('../public/quartets/core.js');
+  const { Room } = require('../lib/room');
+  const GAMES = require('../games');
+  const Q = GAMES.quartets;
+  // every generated board has 16 different words, one group per difficulty, and one answer
+  for (let s = 1; s <= 300; s++) {
+    const p = core.makePuzzle(Q.PREPARED, core.rng(core.daySeed(s)));
+    assert.equal(new Set(p.tiles).size, 16, `seed ${s}: 16 different words`);
+    assert.deepEqual(p.groups.map((g) => g.d), [1, 2, 3, 4]);
+    const cats = p.groups.map((g) => Q.BANK.findIndex((c) => c.id === g.id));
+    assert.ok(core.judge(Q.PREPARED, cats, p.groups.map((g) => g.words)) >= 0, `seed ${s}: one answer`);
+  }
+  const daily = (P) => JSON.stringify(core.makePuzzle(P, core.rng(core.daySeed(7))));
+  assert.equal(daily(Q.PREPARED), daily(core.prepare(Q.BANK)), 'the same day gives the same board');
+  const pz = core.makePuzzle(Q.PREPARED, core.rng(1));
+  const [w0, w1] = pz.groups.map((g) => g.words);
+  assert.deepEqual(core.check(pz, w0.slice().reverse()), { group: 0 });
+  assert.deepEqual(core.check(pz, [...w0.slice(0, 3), w1[0]]), { away: true });
+  assert.deepEqual(core.check(pz, [w0[0], w0[1], w1[0], w1[1]]), { away: false });
+
+  const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
+  const room = new Room('TEST', Q, GAMES, { name: 'Admin' });
+  for (let i = 0; i < 3; i++) room.join(fakeWs(), `P${i}`);
+  room.startGame();
+  const g = room.game;
+  const groups = g.puzzle.groups.map((x) => x.words);
+  const [a, b, c] = room.players;
+  assert.match(g.input(a, { pick: ['x', 'y', 'z', 'w'] }), /still on the board/);
+  assert.match(g.input(a, { pick: groups[0].slice(0, 3) }), /still on the board/);
+  const wrong = groups.map((x) => x[0]);
+  assert.equal(g.input(a, { pick: wrong }), null);
+  assert.match(g.input(a, { pick: wrong.slice().reverse() }), /already tried/);
+  assert.equal(room.playerView(a).mistakes, 1);
+  // while the round runs, nobody else's words (or the groups) are on the shared stage
+  const st = JSON.stringify(room.stage());
+  assert.ok(!groups.flat().some((w) => st.includes(`"${w}"`)), 'stage leaks words');
+  // b finishes first with no mistakes (100 + 4*25 + 50); a second with one (100 + 3*25 + 30)
+  for (const x of groups) g.input(b, { pick: x });
+  assert.equal(room.playerView(b).solved, true);
+  assert.equal(room.playerView(b).tiles.length, 0);
+  g.input(a, { pick: groups[0] });
+  assert.equal(room.playerView(a).tiles.length, 12);
+  assert.equal(room.playerView(a).found[0].label, g.puzzle.groups[0].label);
+  assert.equal(room.playerView(c).found.length, 0, 'each player sees only their own finds');
+  for (const x of groups.slice(1)) g.input(a, { pick: x });
+  assert.equal(b.score, 250);
+  assert.equal(a.score, 205);
+  assert.deepEqual(room.stage().racers.find((r) => r.pid === a.pid).found, [1, 2, 3, 4]);
+  assert.equal(g.phase, 'play', 'c is still playing');
+  // c finds one group, then runs out of mistakes: 20 for the group
+  g.input(c, { pick: groups[3] });
+  for (let i = 0; i < 4; i++) assert.equal(g.input(c, { pick: [groups[0][i], groups[1][i], groups[2][i], groups[0][(i + 1) % 4]] }), null);
+  assert.equal(room.playerView(c).out, true);
+  assert.equal(c.score, 20);
+  assert.equal(g.phase, 'reveal', 'round ends when everyone is done');
+  assert.ok(JSON.stringify(room.stage()).includes(`"${groups[0][0]}"`), 'the groups show after the round');
+  assert.equal(g.input(c, { pick: groups[0] }), null);
+  assert.equal(c.score, 20, 'no guesses after the round');
+  room.clearTimer();
+  console.log('✓ quartets rules: 300 boards with one answer each, daily boards repeat, one away, hidden picks, scoring by mistakes and place, round end');
 }
 
 async function heistRules() {
@@ -282,6 +352,7 @@ async function heistRules() {
 
 (async () => {
   sprintRules();
+  quartetsRules();
   await heistRules();
   await guestCannotCreate();
   await play('punchline', 3);
@@ -297,6 +368,8 @@ async function heistRules() {
   await play('letterrush', 4);
   await play('wordsprint', 2);
   await play('wordsprint', 5);
+  await play('quartets', 2);
+  await play('quartets', 6);
   await play('liarsdice', 2);
   await play('liarsdice', 5);
   await play('dotsboxes', 2);
