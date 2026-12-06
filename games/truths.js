@@ -12,7 +12,7 @@ module.exports = {
   id: 'truths',
   name: 'Two Truths & a Lie',
   emoji: '🤥',
-  accent: '#f15bb5',
+  accent: '#e8a0dc',
   tagline: 'Tell two truths and one lie about yourself. Can your friends spot the fib?',
   howTo: [
     'Everyone writes three statements about themselves: two true, one made up.',

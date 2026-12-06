@@ -9,7 +9,7 @@ module.exports = {
   id: 'dotsboxes',
   name: 'Dots & Boxes',
   emoji: '🔲',
-  accent: '#4cc9f0',
+  accent: '#a8b8f0',
   tagline: 'The classic pen-and-paper game. Close a box to claim it and go again.',
   howTo: [
     'Take turns joining two neighbouring dots with a line.',

@@ -18,7 +18,7 @@ const WORD_MAX = 20;
 const CLUE_MAX = 24;
 const TEAMS = ['coral', 'teal'];
 const TEAM_NAMES = { coral: 'Coral Crew', teal: 'Teal Crew' };
-const TEAM_COLORS = { coral: '#ff7b6b', teal: '#2ec4b6' }; // match --coral / --teal in style.css
+const TEAM_COLORS = { coral: '#f2a196', teal: '#86cfc3' }; // match --coral / --teal in style.css
 const BOARD_MODES = ['custom', 'random'];
 const other = (team) => (team === 'coral' ? 'teal' : 'coral');
 
@@ -26,7 +26,7 @@ module.exports = {
   id: 'wordheist',
   name: 'Word Heist',
   emoji: '🗝️',
-  accent: '#ff7b6b',
+  accent: '#f5bd92',
   tagline: 'Two crews, one board of your own words or random ones. Give one-word clues and crack the vault.',
   howTo: [
     'Split into two crews. Each crew picks a clue-giver.',

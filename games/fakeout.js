@@ -14,7 +14,7 @@ module.exports = {
   id: 'fakeout',
   name: 'Fakeout',
   emoji: '🕵️',
-  accent: '#4cc9f0',
+  accent: '#b9d98a',
   tagline: 'Invent fake meanings for real weird words. Spot the truth, fool your friends.',
   howTo: [
     'A real but obscure word appears.',

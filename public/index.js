@@ -20,7 +20,7 @@ form.addEventListener('submit', (e) => {
   location.href = `/${encodeURIComponent(form.code.value)}`;
 });
 const session = JSON.parse(localStorage.getItem('gn.session') || 'null');
-if (session) form.after(h('p', { class: 'small' }, h('a', { href: `/play.html?code=${session.code}` }, `Back to room ${session.code} ▸`)));
+if (session) form.after(h('p', { class: 'small' }, h('a', { href: `/play.html?code=${session.code}` }, `Rejoin room ${session.code} ▸`)));
 
 // ---------- game lists ----------
 const [{ games, solo, links }, { user }] = await Promise.all([
@@ -55,7 +55,10 @@ document.getElementById('solo-games').append(...solo.map((g) => card(user ? g.ur
 if (links.length) {
   for (const view of [views.together, views.solo]) {
     const frag = document.getElementById('links-tpl').content.cloneNode(true);
-    frag.querySelector('.links').append(...links.map((l) => card(l.url, l.accent || '#b388ff', l.emoji || '🎮', l.name, l.description, l.players, 'Open', false)));
+    frag.querySelector('.links').append(...links.map((l) => card(l.url, l.accent || '#c4aef0', l.emoji || '🎮', l.name, l.description, l.players, 'Open', false)));
     view.append(frag);
   }
 }
+
+// day or night for the home page (theme.js)
+document.body.append(GNTheme.button('corner'));

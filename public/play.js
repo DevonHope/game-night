@@ -82,6 +82,8 @@ function nameInput() {
 async function showEntry(error) {
   lastKey = '';
   document.body.style.removeProperty('--accent');
+  // day or night is remembered per game: switch to this room's game as soon as it's known
+  GNTheme.use(newGame ? `room.${newGame}` : 'home');
   if (newGame) return showCreate(error);
   if (urlCode) {
     const res = await fetch(`/api/room/${urlCode}`);
@@ -92,7 +94,8 @@ async function showEntry(error) {
 }
 
 function shell(...kids) {
-  app.replaceChildren(h('div', { class: 'screen entry' }, h('a', { class: 'entry-brand', href: '/' }, '🎲 Game Night'), ...kids));
+  app.replaceChildren(h('div', { class: 'screen entry' },
+    h('div', { class: 'entry-top' }, h('a', { class: 'entry-brand', href: '/' }, '🎲 Game Night'), GNTheme.button()), ...kids));
 }
 
 async function showCreate(error) {
@@ -120,6 +123,7 @@ async function showCreate(error) {
 
 function showInvite(room, error) {
   document.body.style.setProperty('--accent', room.game.accent);
+  GNTheme.use(`room.${room.game.id}`);
   const name = nameInput();
   const full = room.players >= room.maxPlayers;
   shell(
@@ -334,8 +338,8 @@ const VIEWS = {
       v.cards ? renderBoard(v.cards) : v.dots ? [dotsBoard(v.dots, false), scoreboard(m.scores)] : scoreboard(m.scores),
       ctl
         ? h('div', { class: 'row' },
-          h('button', { class: 'btn primary big', onclick: () => conn.send({ t: 'start' }) }, 'Play again'),
-          h('button', { class: 'btn big', onclick: () => conn.send({ t: 'lobby' }) }, 'Back to lobby'))
+          h('button', { class: 'back-btn', 'aria-label': 'Back to the lobby', title: 'Back to the lobby', onclick: () => conn.send({ t: 'lobby' }) }, h('span', { class: 'i-back' })),
+          h('button', { class: 'btn primary big', onclick: () => conn.send({ t: 'start' }) }, 'Play again'))
         : h('p', { class: 'waiting' }, `Waiting for ${m.admin} to pick what's next…`),
     ];
   },
@@ -718,6 +722,7 @@ function render(m) {
   lastMsg = m;
   if (m.view.type !== 'sprint') bindKeys(null);
   document.body.style.setProperty('--accent', m.game.accent);
+  GNTheme.use(`room.${m.game.id}`);
   const v = m.view;
   const showScores = m.state === 'playing' && m.scores.some((s) => s.score > 0);
   const next = h('div', { class: `screen v-${v.type}` },
@@ -726,6 +731,7 @@ function render(m) {
       h('span', { class: 'room' }, m.code),
       h('div', { class: 'timer', hidden: true }),
       h('span', { class: 'me', style: { '--c': m.me.color } }, m.me.name, m.me.score ? h('b', null, ` ${m.me.score}`) : null),
+      GNTheme.button(),
     ),
     h('main', { class: 'content' }, (VIEWS[v.type] || (() => h('p', null, 'Hang tight…')))(v, m)),
     showScores && h('details', { class: 'scores' }, h('summary', null, 'Scores'), scoreboard(m.scores)),

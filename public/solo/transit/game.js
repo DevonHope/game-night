@@ -8,7 +8,6 @@ import { mapPicker } from './picker.js';
 import { startMenu } from '/solo/common/menu.js';
 
 const MAP_KEY = 'gn.solo.transit.map';      // the last map picked
-const THEME_KEY = 'gn.solo.transit.theme';  // 'day' | 'night'
 const STEP = 1 / 60;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TEST = new URLSearchParams(location.search).has('test');
@@ -21,7 +20,7 @@ const el = {
   pause: $('btnPause'), paused: $('pausedTag'), toast: $('toast'), chips: $('lineChips'), res: $('resources'),
   pop: $('linePop'), popName: $('popName'), popInfo: $('popInfo'), popSwatch: $('popSwatch'),
   popTrain: $('popTrain'), popCar: $('popCar'), popRemove: $('popRemove'),
-  title: $('mapTitle'), menuBtn: $('btnMenu'), themeBtn: $('btnTheme'), upgrade: $('upgrade'), upWeek: $('upWeek'), upOpts: $('upOpts'),
+  title: $('mapTitle'), menuBtn: $('btnMenu'), upgrade: $('upgrade'), upWeek: $('upWeek'), upOpts: $('upOpts'),
   over: $('over'), overTitle: $('overTitle'), overText: $('overText'), overScore: $('overScore'), overBest: $('overBest'), overNew: $('overNew'),
 };
 
@@ -29,7 +28,7 @@ let game = null;
 let mode = 'menu';             // menu | play | upgrade | over
 let resumeTo = null;           // 'play' or 'upgrade' while a game waits behind the menu
 let mapInfo = RANDOM;          // the chosen map (maps.js)
-let theme = 'day';
+let theme = GNTheme.mode();
 let speed = 0, lastSpeed = 1, acc = 0, dirty = true, lastTs = 0;
 let best = loadBest();
 let insets = { l: 0, r: 0 };
@@ -149,28 +148,14 @@ async function chooseMap(ref) {
   menu.show();
 }
 
+// day or night comes from the shared switch (theme.js), remembered for this game
 function applyTheme(t) {
-  theme = t === 'night' ? 'night' : 'day';
+  theme = t;
   setTheme(theme);
-  document.body.classList.toggle('night', theme === 'night');
-  document.querySelector('meta[name="theme-color"]').content = theme === 'night' ? '#1c1f2c' : '#fdfbf6';
-  for (const b of [el.themeBtn, menuThemeBtn]) {
-    b.setAttribute('aria-pressed', String(theme === 'night'));
-    b.title = theme === 'night' ? 'Day mode' : 'Dark mode';
-    b.firstElementChild.className = theme === 'night' ? 'i-sun' : 'i-moon';
-  }
-  try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage may be blocked */ }
   picker.redraw();
   dirty = true;
 }
-function themeButton(cls) {
-  const b = document.createElement('button');
-  b.type = 'button'; b.className = cls; b.setAttribute('aria-label', 'Dark mode');
-  b.append(document.createElement('span'));
-  b.addEventListener('click', () => applyTheme(theme === 'night' ? 'day' : 'night'));
-  return b;
-}
-const menuThemeBtn = themeButton('nt-theme sm-theme');
+GNTheme.onChange(applyTheme);
 
 function setSpeed(s) {
   speed = s;
@@ -588,8 +573,7 @@ cv.addEventListener('contextmenu', (e) => e.preventDefault());
 $('btnRestart').addEventListener('click', () => { newGame(); start(); });
 $('btnOverMenu').addEventListener('click', openMenu);
 el.menuBtn.addEventListener('click', openMenu);
-el.themeBtn.append(document.createElement('span'));
-el.themeBtn.addEventListener('click', () => applyTheme(theme === 'night' ? 'day' : 'night'));
+document.querySelector('.nt-bar').append(GNTheme.button('nt-theme'));
 el.pause.addEventListener('click', () => { if (mode === 'play') setSpeed(speed ? 0 : lastSpeed); });
 for (const b of document.querySelectorAll('[data-speed]')) {
   b.addEventListener('click', () => { if (mode === 'play') setSpeed(+b.dataset.speed); });
@@ -688,7 +672,6 @@ const menu = startMenu({
   emoji: '🚇', title: 'Transit Lines',
   tagline: 'Rush hour is coming. Wire up the stations before the platforms overflow.',
   storageKey: 'gn.solo.transit.menu',
-  topRight: menuThemeBtn,
   best: () => `Best on this map: ${best}`,
   howTo: [
     'Drag from a station through others to lay a line. Every line gets a train.',
@@ -705,9 +688,9 @@ const menu = startMenu({
 });
 const picker = mapPicker({ host: menu.extra, onPick: chooseMap });
 
-let savedTheme = 'day', savedMap = 'random';
-try { savedTheme = localStorage.getItem(THEME_KEY) || 'day'; savedMap = localStorage.getItem(MAP_KEY) || 'random'; } catch { /* storage may be blocked */ }
-applyTheme(savedTheme);
+let savedMap = 'random';
+try { savedMap = localStorage.getItem(MAP_KEY) || 'random'; } catch { /* storage may be blocked */ }
+applyTheme(GNTheme.mode());
 resize();
 newGame();
 setSpeed(0);

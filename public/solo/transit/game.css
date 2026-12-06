@@ -11,7 +11,7 @@ body.transit {
   color: var(--text);
 }
 /* night: deep slate with the same pastel lines */
-body.transit.night {
+html.night body.transit {
   --accent-ink: #a9c7f2; --nt-bg: #14161f; --nt-alarm: #f2a0a8;
   --text: #e9e7f3; --muted: #9a98ad; --line: rgba(220, 220, 255, .14);
   --panel: rgba(37, 41, 57, .85); --panel-2: #252939;
@@ -48,8 +48,6 @@ body.transit::before { display: none; }
 .nt-menu:focus-visible, .nt-theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .i-menu { width: .9em; height: .72em; display: block; border-top: .14em solid currentColor; border-bottom: .14em solid currentColor;
   background: linear-gradient(currentColor, currentColor) center / 100% .14em no-repeat; }
-.i-moon { width: .95em; height: .95em; border-radius: 50%; display: block; box-shadow: inset .32em -.16em 0 0 currentColor; transform: rotate(-20deg); }
-.i-sun { width: .5em; height: .5em; border-radius: 50%; display: block; background: currentColor; outline: .12em dotted currentColor; outline-offset: .14em; }
 .nt-title {
   margin: 0; font-size: 1.15em; font-weight: 900; letter-spacing: .02em; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto;
@@ -203,8 +201,6 @@ body.transit .sm {
   --sm-line: var(--line); --sm-chip: var(--nt-card); --sm-ink: var(--accent-ink);
 }
 body.transit .sm-card { box-shadow: 0 24px 60px rgba(60, 50, 40, .22); }
-body.transit .sm-play { color: #2f3446; }
-.sm-theme { font-size: 1rem; }
 
 /* map card in the menu */
 .mp-card {

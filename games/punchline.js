@@ -13,7 +13,7 @@ module.exports = {
   id: 'punchline',
   name: 'Punchline',
   emoji: '🎤',
-  accent: '#ff5d8f',
+  accent: '#f2a3bd',
   tagline: 'Everyone answers the same silly prompt, then votes for the funniest.',
   howTo: [
     'Everyone answers the same prompt.',

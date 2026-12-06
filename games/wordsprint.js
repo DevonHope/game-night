@@ -20,7 +20,7 @@ module.exports = {
   id: 'wordsprint',
   name: 'Word Sprint',
   emoji: '🏁',
-  accent: '#2ec4b6',
+  accent: '#86cfc3',
   tagline: 'Everyone hunts the same five-letter word. Fewest guesses and fastest finds win.',
   howTo: [
     `Each round has one secret five-letter word, the same for everyone. You get ${core.TRIES} guesses.`,

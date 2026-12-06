@@ -13,7 +13,7 @@ module.exports = {
   id: 'samebrain',
   name: 'Same Brain',
   emoji: '🧠',
-  accent: '#3ddc97',
+  accent: '#9ed8b6',
   tagline: 'Think like the crowd. Score by giving the same answer as everyone else.',
   howTo: [
     'A prompt like "Name a pizza topping" appears.',

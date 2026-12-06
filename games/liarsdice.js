@@ -10,7 +10,7 @@ module.exports = {
   id: 'liarsdice',
   name: "Liar's Dice",
   emoji: '🎲',
-  accent: '#ef476f',
+  accent: '#f2a196',
   tagline: 'Bluff about the dice under everyone\'s cups. Call "liar!" at the right moment.',
   howTo: [
     'Everyone rolls five secret dice. 1s are wild and count as any face.',

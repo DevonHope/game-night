@@ -26,7 +26,7 @@ module.exports = {
   id: 'letterrush',
   name: 'Letter Rush',
   emoji: '🔤',
-  accent: '#ffb703',
+  accent: '#f3c97a',
   tagline: 'One letter, five categories, one clock. Fill them in before time runs out.',
   howTo: [
     'Each round picks a letter and five categories.',
