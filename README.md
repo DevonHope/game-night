@@ -13,6 +13,7 @@ runs the game from their own phone or computer. They share one invite link
 | 🧠 Same Brain | 3–12 | Score by matching what everyone else answers. |
 | 🤥 Two Truths & a Lie | 3–10 | Write three statements about yourself; everyone votes for the lie. |
 | 🔤 Letter Rush | 2–12 | One letter, five categories, 90 s. Unique answers score double. |
+| 🏁 Word Sprint | 2–12 | A race to the same hidden five-letter word: 6 guesses, 3 rounds; points for finding it, guesses to spare and finishing first. Everyone sees the others' tile colours live, never their letters. The server holds the word and checks each guess. |
 | 🎲 Liar's Dice | 2–8 | Five hidden dice each, 1s wild; raise the bid or call "liar!". |
 | 🔲 Dots & Boxes | 2–6 | Take turns drawing lines; close a box to claim it and go again. |
 
@@ -24,6 +25,7 @@ The home page is two buttons: **Play together** (`/#together`: the room games, t
 
 | Game | What it is |
 |---|---|
+| 🏁 Word Sprint | Find the five-letter word in six guesses (original game in the word-guessing genre). Daily (same word for everyone, streaks), Endless, or Against the clock (3 minutes). The menu's Race friends button opens a Word Sprint room. |
 | 🚇 Transit Lines | Draw metro lines across a growing city and keep passengers moving (original game in the transit-builder genre; pastel lines, day or dark mode). Maps: a random river, real metro cities (water from OpenStreetMap) or community maps made in the editor. |
 | 💣 Mines | Clear the field from the number clues. |
 | 🔢 Sudoku | Generated puzzles with unique solutions. |
@@ -117,3 +119,7 @@ Map data: the city maps in `public/solo/transit/maps/cities/` are derived from
 contributors, available under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/). The list of
 cities comes from Wikipedia's "List of metro systems" (CC BY-SA).
+
+Word lists: `public/solo/wordsprint/words.json` is built by `tools/words/` from
+SCOWL / ESDB, Copyright 2000-2026 by Kevin Atkinson, used under its permissive
+licence; the notice is in [tools/words/COPYRIGHT-SCOWL](tools/words/COPYRIGHT-SCOWL).

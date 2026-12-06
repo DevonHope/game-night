@@ -1,5 +1,6 @@
 import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
+import { board as wsBoard, keyboard as wsKeyboard, racerCard, bindKeys, typeKey } from '/wordsprint/ui.js';
 
 const app = document.getElementById('app');
 const offline = document.getElementById('offline');
@@ -20,6 +21,7 @@ let pendingWord = null; // Word Heist: word sent, waiting to see it accepted
 let focusKey = '';
 let draftTimer = null;
 let bidPick = { key: '', qty: 1, face: 2 }; // Liar's Dice: the bid being put together
+const ws = { key: '', typed: '', shake: 0, sent: -1 }; // Word Sprint: the guess being typed
 const drafts = {};
 
 const conn = connect({
@@ -55,7 +57,10 @@ const conn = connect({
         session = null;
         localStorage.removeItem(SESSION);
         showEntry(m.msg);
-      } else toast(m.msg);
+      } else {
+        toast(m.msg);
+        if (lastMsg?.view?.type === 'sprint') { ws.sent = -1; ws.shake++; rerender(); } // a rejected guess wiggles
+      }
     }
   },
 });
@@ -417,6 +422,39 @@ const VIEWS = {
     ];
   },
 
+  sprint(v, m) {
+    // a new round, or our last guess was accepted: start a fresh row
+    const key = `${v.key}|${v.rows.length}`;
+    if (ws.key !== key) { ws.key = key; ws.typed = ''; ws.sent = -1; }
+    const playing = v.phase === 'play' && !v.solved && !v.out;
+    const onKey = (k) => {
+      if (!playing || ws.sent === v.rows.length) return; // a guess is on its way
+      const next = typeKey(ws.typed, k);
+      if (next === 'submit') { ws.sent = v.rows.length; input({ guess: ws.typed }); return; }
+      if (next !== ws.typed) { ws.typed = next; rerender(); }
+    };
+    bindKeys(playing ? onKey : null);
+    const others = m.stage.racers.filter((r) => r.pid !== m.me.pid);
+    const status = v.phase === 'reveal'
+      ? h('p', { class: 'ws-answer' }, 'The word was ', h('b', null, v.answer.toUpperCase()))
+      : v.solved
+        ? h('p', { class: 'ws-status good' }, `Found it in ${v.rows.length}! +${v.points}${v.place <= 3 ? ` (${['first', 'second', 'third'][v.place - 1]})` : ''}`)
+        : v.out ? h('p', { class: 'ws-status' }, 'Out of guesses. Watch the others finish…')
+          : h('p', { class: 'ws-status muted' }, `${v.tries - v.rows.length} guesses left`);
+    return [
+      h('p', { class: 'kicker' }, v.kicker),
+      status,
+      v.phase === 'reveal'
+        ? h('div', { class: 'ws-racers big' }, m.stage.racers.map((r) => racerCard(r, { me: r.pid === m.me.pid, tries: v.tries })))
+        : [
+          // the others first: watching them is the race
+          others.length ? h('div', { class: 'ws-racers strip' }, others.map((r) => racerCard(r, { tries: v.tries }))) : null,
+          wsBoard({ rows: v.rows, typed: ws.typed, tries: v.tries, active: playing, shake: ws.shake }),
+          playing && wsKeyboard(v.keys, onKey),
+        ],
+    ];
+  },
+
   dots(v, m) {
     const s = m.stage;
     return [
@@ -620,7 +658,7 @@ function clueForm(v) {
     h('button', { class: 'btn primary', type: 'submit' }, 'Give clue'));
 }
 
-const SKIP_LABEL = { prompt: 'Skip ▸', options: 'Skip ▸', reveal: 'Next ▸', words: 'Build board now ▸' };
+const SKIP_LABEL = { prompt: 'Skip ▸', options: 'Skip ▸', reveal: 'Next ▸', words: 'Build board now ▸', sprint: 'End round ▸' };
 
 function adminBar(m) {
   if (!m.me.controls || m.state !== 'playing') return null;
@@ -635,6 +673,7 @@ function rerender() { if (lastMsg) render(lastMsg); }
 
 function render(m) {
   lastMsg = m;
+  if (m.view.type !== 'sprint') bindKeys(null);
   document.body.style.setProperty('--accent', m.game.accent);
   const v = m.view;
   const showScores = m.state === 'playing' && m.scores.some((s) => s.score > 0);

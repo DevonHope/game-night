@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Word Sprint · Game Night</title>
+  <meta name="theme-color" content="#14112b">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/solo/common/menu.css">
+  <link rel="stylesheet" href="/wordsprint/style.css">
+  <link rel="stylesheet" href="/solo/wordsprint/game.css">
+  <script src="/wordsprint/core.js" defer></script>
+  <script type="module" src="/solo/wordsprint/game.js"></script>
+</head>
+<body class="solo wordsprint">
+  <div class="app" id="app">
+    <header class="bar">
+      <button class="btn small ghost" id="menuBtn" type="button" title="Menu (Esc)">Menu</button>
+      <h1 class="name">Word Sprint</h1>
+      <div class="stats">
+        <div class="stat"><span class="lbl" id="statLbl">Streak</span><b id="statVal">0</b></div>
+        <div class="stat" id="clockStat" hidden><span class="lbl">Time</span><b id="clock">3:00</b></div>
+      </div>
+      <button class="btn small primary" id="newBtn" type="button" title="New word">New</button>
+    </header>
+
+    <main class="play" id="play" aria-live="polite"></main>
+
+    <div class="overlay" id="done" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+        <p class="kicker" id="doneKicker"></p>
+        <h2 id="doneTitle"></h2>
+        <p class="ws-answer" id="doneWord"></p>
+        <div class="result" id="doneStats"></div>
+        <div class="dist" id="doneDist"></div>
+        <div class="actions">
+          <button class="btn primary" id="doneNext" type="button">Next word</button>
+          <button class="btn" id="doneShare" type="button">Copy result</button>
+          <button class="btn ghost" id="doneClose" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
