@@ -1,5 +1,5 @@
 // Transit Lines: canvas drawing (soft pastels, day or night). Everything is drawn in world units under one transform.
-import { metroLegs, sampleAt } from './geom.js';
+import { sampleAt } from './geom.js';
 import { STATION_R, LINE_W, STATION_CAP, INTERCHANGE_CAP, BASE_CAP, CARRIAGE_CAP } from './sim.js';
 
 // Two looks, both pastel: day (cream paper) and night (deep slate). game.js picks one.
@@ -77,25 +77,92 @@ const cityCache = new WeakMap();
 function city(g) {
   let c = cityCache.get(g);
   if (c) return c;
+  const E = g.extent(), X1 = E.x + E.w, Y1 = E.y + E.h; // all the map the city may grow into
   const streets = [], avenues = [];
-  for (let x = 20 + Math.random() * 30, i = 0; x < g.W; x += 30 + Math.random() * 34, i++) (i % 5 === 2 ? avenues : streets).push([x, 0, x, g.H]);
-  for (let y = 20 + Math.random() * 30, i = 0; y < g.H; y += 30 + Math.random() * 34, i++) (i % 5 === 2 ? avenues : streets).push([0, y, g.W, y]);
-  // a couple of diagonal boulevards
-  for (let k = 0; k < 2; k++) {
-    const x0 = Math.random() * g.W, dir = Math.random() < 0.5 ? 1 : -1;
-    avenues.push([x0, 0, x0 + dir * g.H, g.H]);
+  for (let x = E.x + 20 + Math.random() * 30, i = 0; x < X1; x += 30 + Math.random() * 34, i++) (i % 5 === 2 ? avenues : streets).push([x, E.y, x, Y1]);
+  for (let y = E.y + 20 + Math.random() * 30, i = 0; y < Y1; y += 30 + Math.random() * 34, i++) (i % 5 === 2 ? avenues : streets).push([E.x, y, X1, y]);
+  // a couple of diagonal boulevards per first-map area
+  for (let k = 0; k < Math.round(2 * g.maxF); k++) {
+    const x0 = E.x + Math.random() * E.w, dir = Math.random() < 0.5 ? 1 : -1;
+    avenues.push([x0, E.y, x0 + dir * E.h, Y1]);
   }
   // small peach rooftops and mint park patches
   const roofs = [], parks = [];
-  const n = Math.round(g.W * g.H / 5200);
+  const n = Math.round(E.w * E.h / 5200);
   for (let i = 0; i < n; i++) {
-    const x = Math.random() * g.W, y = Math.random() * g.H;
+    const x = E.x + Math.random() * E.w, y = E.y + Math.random() * E.h;
     const s = 3 + Math.random() * 5;
     (Math.random() < 0.7 ? roofs : parks).push([x, y, s]);
   }
-  c = { streets, avenues, roofs, parks, water: g.water.path() };
+  c = { streets, avenues, roofs, parks, water: g.water.path(), E };
   cityCache.set(g, c);
   return c;
+}
+
+// The map changes only when the camera moves or zooms, so it is painted once into a layer
+// that covers the view plus a margin, and copied each frame. A big city map (40 km of
+// coastline) then costs the same per frame as a small one.
+const layers = new WeakMap();
+function drawMapLayer(ctx, g, C, view) {
+  const { dpr, cw, ch, scale, ox, oy } = view;
+  const want = scale * dpr;
+  const vx = -ox / scale, vy = -oy / scale, vw = cw / scale, vh = ch / scale;
+  let L = layers.get(g);
+  if (!L || L.theme !== T || Math.abs(want / L.want - 1) > 0.05
+      || vx < L.x || vy < L.y || vx + vw > L.x + L.w || vy + vh > L.y + L.h) {
+    const m = 0.12 * Math.max(vw, vh);
+    const x = vx - m, y = vy - m, w = vw + 2 * m, h = vh + 2 * m;
+    const res = Math.min(want, 4096 / Math.max(w, h)); // keep the layer a sane size
+    const canvas = L ? L.canvas : document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(w * res)); canvas.height = Math.max(1, Math.ceil(h * res));
+    const k = canvas.getContext('2d');
+    k.setTransform(res, 0, 0, res, -x * res, -y * res);
+    paintMap(k, C, 1 / scale);
+    L = { canvas, x, y, w, h, want, theme: T };
+    layers.set(g, L);
+  }
+  ctx.drawImage(L.canvas, L.x, L.y, L.w, L.h);
+}
+function paintMap(ctx, C, px) {
+  const E = C.E;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.fillStyle = T.city; ctx.fillRect(E.x, E.y, E.w, E.h);
+  ctx.strokeStyle = T.street; ctx.lineWidth = Math.max(1.2, px); strokeSegs(ctx, C.streets);
+  ctx.strokeStyle = T.avenue; ctx.lineWidth = Math.max(3, 2 * px); strokeSegs(ctx, C.avenues);
+  ctx.fillStyle = T.roof;
+  ctx.beginPath(); for (const [x, y, sz] of C.roofs) ctx.rect(x, y, sz, sz); ctx.fill();
+  ctx.fillStyle = T.park;
+  ctx.beginPath(); for (const [x, y, sz] of C.parks) ctx.rect(x, y, sz * 1.6, sz * 1.6); ctx.fill();
+  // water and its banks (the outlines run past the map edge, so keep them inside it)
+  ctx.save();
+  ctx.beginPath(); ctx.rect(E.x, E.y, E.w, E.h); ctx.clip();
+  ctx.fillStyle = T.water; ctx.fill(C.water, 'evenodd');
+  ctx.strokeStyle = T.bank; ctx.lineWidth = Math.max(1.5, 1.2 * px);
+  ctx.stroke(C.water);
+  ctx.restore();
+}
+
+// The stretches of a polyline over water long enough to need a tunnel (the same test the
+// game counts tunnels with), as polylines. Built lines are cached by their point array.
+const wetCache = new WeakMap();
+function wetPieces(g, pts, cache) {
+  if (cache && wetCache.has(pts)) return wetCache.get(pts);
+  const w = g.water, step = w.cell * 0.3, out = [];
+  let cur = null, run = 0;
+  const flush = () => { if (cur && cur.length > 1 && run >= w.minRun) out.push(cur); cur = null; run = 0; };
+  for (let s = 0; s < pts.length - 1; s++) {
+    const a = pts[s], b = pts[s + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y), k = Math.max(1, Math.ceil(len / step));
+    for (let q = s ? 1 : 0; q <= k; q++) {
+      const t = q / k, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+      if (w.isWater(x, y)) {
+        if (cur) { cur.push({ x, y }); run += len / k; } else { cur = [{ x, y }]; run = 0; }
+      } else flush();
+    }
+  }
+  flush();
+  if (cache) wetCache.set(pts, out);
+  return out;
 }
 
 function strokeSegs(ctx, segs) {
@@ -131,7 +198,7 @@ function listPoints(g, list, loop, tailPt) {
   if (!pts.length && list.length) { const s = g.byId.get(list[0]); pts.push({ x: s.x, y: s.y }); }
   if (tailPt) {
     const s = g.byId.get(list[list.length - 1]);
-    pts.push(...metroLegs(s, tailPt));
+    pts.push(...g.legsBetween(s, tailPt));
   }
   return pts;
 }
@@ -146,20 +213,8 @@ export function render(ctx, g, view, ui, now) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const C = city(g);
 
-  // city
-  ctx.fillStyle = T.city; ctx.fillRect(0, 0, g.W, g.H);
-  ctx.strokeStyle = T.street; ctx.lineWidth = Math.max(1.2, px); strokeSegs(ctx, C.streets);
-  ctx.strokeStyle = T.avenue; ctx.lineWidth = Math.max(3, 2 * px); strokeSegs(ctx, C.avenues);
-  ctx.fillStyle = T.roof;
-  ctx.beginPath(); for (const [x, y, s] of C.roofs) ctx.rect(x, y, s, s); ctx.fill();
-  ctx.fillStyle = T.park;
-  ctx.beginPath(); for (const [x, y, s] of C.parks) ctx.rect(x, y, s * 1.6, s * 1.6); ctx.fill();
-
-  // water (the outlines run past the map edge, so keep it inside the city)
-  ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, g.W, g.H); ctx.clip();
-  ctx.fillStyle = T.water; ctx.fill(C.water, 'evenodd');
-  ctx.restore();
+  // the map (city, water, banks) from a cached layer
+  drawMapLayer(ctx, g, C, view);
 
   const drag = ui.drag;
   const pulling = drag && drag.detach ? drag.detach : null; // a station being pulled off a line
@@ -196,7 +251,7 @@ export function render(ctx, g, view, ui, now) {
       const pts = [];
       for (let j = 0; j < n; j++) {
         const a = L.stations[j], b = L.stations[(j + 1) % k];
-        if (j === drag.seg) pts.push(...metroLegs(g.byId.get(a), mid), ...metroLegs(mid, g.byId.get(b)));
+        if (j === drag.seg) pts.push(...g.legsBetween(g.byId.get(a), mid), ...g.legsBetween(mid, g.byId.get(b)));
         else pts.push(...g.segmentLegs(a, b));
       }
       preview = { pts, color: L.color };
@@ -206,27 +261,18 @@ export function render(ctx, g, view, ui, now) {
     if (preview.pts.length > 1) drawLine(ctx, preview.pts, preview.color, LINE_W, 0.9);
   }
 
-  // tunnels: over water every line turns into a dashed underpass
+  // tunnels: where a line runs over water it turns into a dashed underpass
+  const tunnelPaths = g.lines.filter((L) => L.id !== editing && L.tunnels).map((L) => [wetPieces(g, L.path.pts, true), L.color]);
+  if (preview && preview.pts.length > 1) tunnelPaths.push([wetPieces(g, preview.pts, false), preview.color]);
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, g.W, g.H); ctx.clip();
-  ctx.clip(C.water, 'evenodd');
-  const tunnelPaths = g.lines.filter((L) => L.id !== editing && L.tunnels).map((L) => [L.path.pts, L.color]);
-  if (preview && preview.pts.length > 1) tunnelPaths.push([preview.pts, preview.color]);
+  ctx.lineCap = 'butt';
   ctx.strokeStyle = T.water; ctx.lineWidth = LINE_W * 3.2;
-  for (const [pts] of tunnelPaths) { polyline(ctx, pts); ctx.stroke(); }
-  for (const [pts, color] of tunnelPaths) {
-    polyline(ctx, pts);
-    ctx.setLineDash([LINE_W * 0.9, LINE_W * 0.75]);
-    ctx.strokeStyle = color; ctx.globalAlpha = 0.85; ctx.lineWidth = LINE_W * 0.55; ctx.stroke();
-    ctx.setLineDash([]); ctx.globalAlpha = 1;
+  for (const [pieces] of tunnelPaths) for (const p of pieces) { polyline(ctx, p); ctx.stroke(); }
+  ctx.setLineDash([LINE_W * 0.9, LINE_W * 0.75]); ctx.globalAlpha = 0.85; ctx.lineWidth = LINE_W * 0.55;
+  for (const [pieces, color] of tunnelPaths) {
+    ctx.strokeStyle = color;
+    for (const p of pieces) { polyline(ctx, p); ctx.stroke(); }
   }
-  ctx.restore();
-  // banks
-  ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, g.W, g.H); ctx.clip();
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = T.bank; ctx.lineWidth = Math.max(1.5, 1.2 * px);
-  ctx.stroke(C.water);
   ctx.restore();
 
   // line-end tabs (drag them to extend or shorten)

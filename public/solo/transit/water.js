@@ -50,8 +50,9 @@ export function startLand(cells) {
 
 // ---------- the field ----------
 class Water {
-  constructor(field, nx, ny, x0, y0, cell, smooth) {
-    Object.assign(this, { field, nx, ny, x0, y0, cell, smooth });
+  // maxF: how many times the W × H world this map covers (the city can grow that far)
+  constructor(field, nx, ny, x0, y0, cell, smooth, maxF = 1) {
+    Object.assign(this, { field, nx, ny, x0, y0, cell, smooth, maxF });
     this.minRun = Math.max(2, cell * 0.25); // a shorter dip into water needs no tunnel
     this._loops = null;
   }
@@ -117,22 +118,24 @@ class Water {
   }
 }
 
-// A random river across the longer side of a W × H world (the classic map).
-export function riverWater(W, H) {
+// A random river across the longer side of a W × H world (the classic map). It runs on
+// past the world, so the city can keep growing to RIVER_F times its first size.
+export const RIVER_F = 2.5;
+export function riverWater(W, H, F = RIVER_F) {
   const horizontal = H > W;
   const span = horizontal ? W : H, across = horizontal ? H : W;
   const base = across * (0.4 + Math.random() * 0.2);
   // keep bends gentle relative to the river's length so the banks never fold over
   const a1 = Math.min(across * 0.1, span * 0.09) * (0.55 + Math.random() * 0.45), f1 = 0.6 + Math.random() * 0.7, p1 = Math.random() * 6.283;
   const a2 = Math.min(across, span) * 0.02 * Math.random(), f2 = 1.8 + Math.random() * 1.4, p2 = Math.random() * 6.283;
-  const pts = [];
-  for (let i = 0; i <= 64; i++) {
-    const u = -0.06 + 1.12 * i / 64, s = u * span;
+  const pts = [], n = Math.ceil(64 * F), u0 = (1 - F) / 2 - 0.06, du = F + 0.12;
+  for (let i = 0; i <= n; i++) {
+    const u = u0 + du * i / n, s = u * span;
     const c = base + a1 * Math.sin(u * f1 * 6.283 + p1) + a2 * Math.sin(u * f2 * 6.283 + p2);
     pts.push(horizontal ? { x: s, y: c } : { x: c, y: s });
   }
-  const half = 22, cell = 8, x0 = -cell, y0 = -cell;
-  const nx = Math.ceil((W + 2 * cell) / cell) + 1, ny = Math.ceil((H + 2 * cell) / cell) + 1;
+  const half = 22, cell = 8, x0 = W * (1 - F) / 2 - cell, y0 = H * (1 - F) / 2 - cell;
+  const nx = Math.ceil((W * F + 2 * cell) / cell) + 1, ny = Math.ceil((H * F + 2 * cell) / cell) + 1;
   const field = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
@@ -140,23 +143,48 @@ export function riverWater(W, H) {
       field[j * nx + i] = Math.max(0, Math.min(1, 0.5 + (half - d) / (4 * cell)));
     }
   }
-  return new Water(field, nx, ny, x0, y0, cell, 0);
+  return new Water(field, nx, ny, x0, y0, cell, 0, F);
+}
+
+// City maps can carry an outer ring: a coarser grid (each cell 2 × 2 map cells) of a wider
+// square centred on the map, so the city keeps growing past the first square.
+export function decodeOuter(o) {
+  if (!o || !Number.isInteger(o.size) || o.size <= GRID / 2 || o.size % 2) throw new Error('bad outer map');
+  const bin = atob(o.water);
+  if (bin.length !== Math.ceil((o.size * o.size) / 8)) throw new Error('bad outer map');
+  const cells = new Uint8Array(o.size * o.size);
+  for (let i = 0; i < cells.length; i++) cells[i] = (bin.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+  return { size: o.size, cells };
 }
 
 // A 128 × 128 map grid laid over a W × H world. The square covers the world and is centred
-// on it, so a wide or tall screen sees the middle of the map.
-export function gridWater(cells, W, H) {
+// on it, so a wide or tall screen sees the middle of the map. With an outer ring (from
+// decodeOuter) the field reaches outer.size * 2 / 128 times as far. In a game (grow) a map
+// without one carries its edge cells on to the same distance, so every map can keep growing;
+// previews ask for the map alone.
+const RING = 160;
+export function gridWater(cells, W, H, outer = null, grow = false) {
   const S = Math.max(W, H), cell = S / GRID;
-  const x0 = (W - S) / 2 + cell / 2, y0 = (H - S) / 2 + cell / 2;
-  // soften the staircase: two [1 2 1] blurs each way (a river two cells wide still survives)
-  const a = new Float32Array(GRID * GRID), b = new Float32Array(GRID * GRID);
-  for (let i = 0; i < a.length; i++) a[i] = cells[i] ? 1 : 0;
-  const at = (arr, x, y) => arr[Math.max(0, Math.min(GRID - 1, y)) * GRID + Math.max(0, Math.min(GRID - 1, x))];
-  for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) b[y * GRID + x] = (at(a, x - 1, y) + 2 * at(a, x, y) + at(a, x + 1, y)) / 4;
-    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) a[y * GRID + x] = (at(b, x, y - 1) + 2 * at(b, x, y) + at(b, x, y + 1)) / 4;
+  const N = outer ? outer.size * 2 : grow ? RING * 2 : GRID, off = (N - GRID) / 2;
+  const edge = (i) => Math.max(0, Math.min(GRID - 1, i));
+  const x0 = (W - S) / 2 - off * cell + cell / 2, y0 = (H - S) / 2 - off * cell + cell / 2;
+  const a = new Float32Array(N * N), b = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = x - off, v = y - off;
+      a[y * N + x] = u >= 0 && v >= 0 && u < GRID && v < GRID ? cells[v * GRID + u]
+        : outer ? outer.cells[(y >> 1) * outer.size + (x >> 1)]
+          : cells[edge(v) * GRID + edge(u)]; // no ring (a drawn map): its edges carry on outward
+    }
   }
-  return new Water(a, GRID, GRID, x0, y0, cell, 2);
+  // soften the staircase (and the seam with the coarser ring): two [1 2 1] blurs each way
+  // (a river two cells wide still survives)
+  const at = (arr, x, y) => arr[Math.max(0, Math.min(N - 1, y)) * N + Math.max(0, Math.min(N - 1, x))];
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) b[y * N + x] = (at(a, x - 1, y) + 2 * at(a, x, y) + at(a, x + 1, y)) / 4;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) a[y * N + x] = (at(b, x, y - 1) + 2 * at(b, x, y) + at(b, x, y + 1)) / 4;
+  }
+  return new Water(a, N, N, x0, y0, cell, 2, N / GRID);
 }
 
 // ---------- marching squares ----------

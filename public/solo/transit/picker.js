@@ -56,7 +56,7 @@ export function mapPicker({ host, onPick }) {
 
   function drawThumb() {
     const ctx = thumb.getContext('2d'), w = thumb.width;
-    const water = current && current.cells ? gridWater(current.cells, w, w) : riverWater(w, w);
+    const water = current && current.cells ? gridWater(current.cells, w, w) : riverWater(w, w, 1);
     drawMapPreview(ctx, water, w, w);
   }
   function setCurrent(info) {
@@ -97,7 +97,7 @@ export function mapPicker({ host, onPick }) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
     t.canvas.width = w; t.canvas.height = h;
-    const water = t.preview ? gridWater(previewCells(t.preview), w, h) : riverWater(w, h);
+    const water = t.preview ? gridWater(previewCells(t.preview), w, h) : riverWater(w, h, 1);
     drawMapPreview(t.canvas.getContext('2d'), water, w, h);
     t.drawn = true;
   }
