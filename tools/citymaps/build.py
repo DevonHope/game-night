@@ -57,6 +57,7 @@ RIVER_TAG_MIN_M = 40       # rivers with no polygon are drawn if their width tag
 RIVER_RADIUS_M = 140.625   # drawn half-width: 281 m wide = ~2.25 map cells
 MIN_WATER_CELLS = 10       # smaller water blobs (ponds) are removed
 MIN_LAND_CELLS = 6         # smaller land specks are flooded
+STRAY_COAST_KM = 5         # coastline that is only closed loops shorter than this in all is a tagging mistake
 
 QUERY = """[out:json][timeout:180];
 (
@@ -279,6 +280,16 @@ def chain_rivers(rivers):
 
 
 # ---------------------------------------------------------------- rasterise
+def stray_coast(fr, coast, px_m):
+    """True when the only coastline here is a few small closed loops: an inland outline
+    tagged natural=coastline by mistake (a market near Tehran flooded all of Karaj's ring).
+    Real sea coast runs on for kilometres, and Overpass returns whole ways, so it is never
+    this short; small real islands come with the mainland coast around them."""
+    closed = all(len(p) > 2 and np.allclose(p[0], p[-1]) for p in coast)
+    km = sum(np.hypot(s[:, 2] - s[:, 0], s[:, 3] - s[:, 1]).sum() for s in (segments(fr.px(p)) for p in coast)) * px_m / 1000
+    return closed and km < STRAY_COAST_KM
+
+
 def rasterise(fr, areas, coast, rivers, px_m=PX_M):
     n = fr.n
     water = np.zeros((n, n), dtype=bool)
@@ -293,6 +304,8 @@ def rasterise(fr, areas, coast, rivers, px_m=PX_M):
     # water on the right, so each region is voted sea or land by samples beside the line.
     sea = np.zeros((n, n), dtype=bool)
     csegs = None
+    if coast and stray_coast(fr, coast, px_m):
+        coast = []
     if coast:
         csegs = np.concatenate([segments(fr.px(p)) for p in coast])
         barrier = np.zeros((n, n), dtype=bool)
