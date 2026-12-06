@@ -338,8 +338,8 @@ const VIEWS = {
       v.cards ? renderBoard(v.cards) : v.dots ? [dotsBoard(v.dots, false), scoreboard(m.scores)] : scoreboard(m.scores),
       ctl
         ? h('div', { class: 'row' },
-          h('button', { class: 'btn primary big', onclick: () => conn.send({ t: 'start' }) }, 'Play again'),
-          h('button', { class: 'btn big', onclick: () => conn.send({ t: 'lobby' }) }, 'Back to lobby'))
+          h('button', { class: 'back-btn', 'aria-label': 'Back to the lobby', title: 'Back to the lobby', onclick: () => conn.send({ t: 'lobby' }) }, h('span', { class: 'i-back' })),
+          h('button', { class: 'btn primary big', onclick: () => conn.send({ t: 'start' }) }, 'Play again'))
         : h('p', { class: 'waiting' }, `Waiting for ${m.admin} to pick what's next…`),
     ];
   },

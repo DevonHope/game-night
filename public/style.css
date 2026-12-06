@@ -461,3 +461,18 @@ button.tile:active { transform: translateY(2px); box-shadow: none; }
 .btn.small + .theme-btn, .topbar .theme-btn { width: 2.1rem; height: 2.1rem; }
 .theme-btn.corner { position: fixed; z-index: 10; top: calc(.8rem + env(safe-area-inset-top)); right: max(.8rem, env(safe-area-inset-right)); }
 body.home .list-top { padding-right: 3rem; }
+
+/* ---------- back: one large arrow, no words (the label is for screen readers) ---------- */
+.back-btn {
+  appearance: none; flex: none; align-self: center; width: 2.9rem; height: 2.9rem; padding: 0; border-radius: 50%;
+  display: inline-grid; place-items: center; font-size: 1.5rem; color: var(--text); text-decoration: none; cursor: pointer;
+  border: 2px solid var(--line); background: var(--panel-2); touch-action: manipulation;
+}
+.back-btn:hover { background: var(--hover); }
+.back-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.i-back { position: relative; display: block; width: 1em; height: 1em; }
+.i-back::before { content: ""; position: absolute; left: .1em; right: .06em; top: 50%; height: .13em; margin-top: -.065em; border-radius: .065em; background: currentColor; }
+.i-back::after {
+  content: ""; position: absolute; left: .16em; top: 50%; width: .46em; height: .46em; margin-top: -.23em;
+  border-left: .13em solid currentColor; border-bottom: .13em solid currentColor; border-radius: .04em; transform: rotate(45deg);
+}

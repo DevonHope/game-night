@@ -20,7 +20,7 @@ form.addEventListener('submit', (e) => {
   location.href = `/${encodeURIComponent(form.code.value)}`;
 });
 const session = JSON.parse(localStorage.getItem('gn.session') || 'null');
-if (session) form.after(h('p', { class: 'small' }, h('a', { href: `/play.html?code=${session.code}` }, `Back to room ${session.code} ▸`)));
+if (session) form.after(h('p', { class: 'small' }, h('a', { href: `/play.html?code=${session.code}` }, `Rejoin room ${session.code} ▸`)));
 
 // ---------- game lists ----------
 const [{ games, solo, links }, { user }] = await Promise.all([
