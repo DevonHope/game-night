@@ -49,7 +49,7 @@ class Client {
 }
 
 const auth = require('../lib/auth');
-const signedIn = { Cookie: `gn_session=${auth.sign({ sub: 'test', name: 'Test Admin', exp: Date.now() + 60000 })}` };
+const signedIn = { Cookie: `gn_session=${auth.sign({ sub: 'test', name: 'Test Admin', exp: Date.now() + 10 * 60000 })}` };
 
 async function guestCannotCreate() {
   const c = new Client('guest');
@@ -127,6 +127,11 @@ async function play(gameId, nPlayers, { board = 'custom' } = {}) {
       else if (v.type === 'words' && v.mine.length < v.quota) {
         if (p === admin) p.send({ t: 'input', value: { action: 'random' } });
         else p.send({ t: 'input', value: { action: 'word', word: `W${wordCounter++}X` } });
+      } else if (v.type === 'sprint' && v.phase === 'play' && !v.solved && !v.out) {
+        // a bot guesses common words; now and then a non-word, which must bounce
+        const W = require('../games').wordsprint;
+        const guess = Math.random() < 0.15 ? 'qzxjv' : W.ANSWERS[Math.floor(Math.random() * W.ANSWERS.length)];
+        p.send({ t: 'input', value: { guess } });
       } else if (v.type === 'board') {
         if (v.canClue) p.send({ t: 'input', value: { action: 'clue', word: 'QUUX', count: '2' } });
         else if (v.canGuess) {
@@ -139,6 +144,48 @@ async function play(gameId, nPlayers, { board = 'custom' } = {}) {
   const fv = admin.state.view;
   console.log(`✓ ${gameId} with ${nPlayers}: ${fv.banner || admin.state.scores[0].name}  [${[...seen].sort().join(' ')}]`);
   for (const c of players) c.close();
+}
+
+function sprintRules() {
+  const core = require('../public/wordsprint/core.js');
+  const t = (g, a) => core.mark(g, a).map((m) => m[0]).join('');
+  // repeated letters: only as many "near" marks as the answer has spare copies
+  for (const [g, a, want] of [['crane', 'crane', 'hhhhh'], ['eerie', 'three', 'nmhmh'], ['speed', 'abide', 'mmnmn'],
+    ['llama', 'hello', 'nnmmm'], ['abbey', 'babes', 'nnhhm'], ['geese', 'eerie', 'mhnmh'], ['robot', 'proto', 'nnmnn']]) {
+    assert.equal(t(g, a), want, `${g} vs ${a}`);
+  }
+  const { Room } = require('../lib/room');
+  const GAMES = require('../games');
+  const W = GAMES.wordsprint;
+  assert.ok(W.ANSWERS.length > 1500 && W.ANSWERS.every((w) => W.GUESSES.has(w)), 'every answer is a valid guess');
+  const fakeWs = () => ({ readyState: 1, send() {}, close() {} });
+  const room = new Room('TEST', W, GAMES, { name: 'Admin' });
+  for (let i = 0; i < 3; i++) room.join(fakeWs(), `P${i}`);
+  room.startGame();
+  const g = room.game;
+  const [a, b, c] = room.players;
+  const wrong = W.ANSWERS.find((w) => w !== g.answer);
+  assert.match(g.input(a, { guess: 'qzxjv' }), /isn't in the word list/);
+  assert.match(g.input(a, { guess: 'abc' }), /five letters/);
+  assert.equal(g.input(a, { guess: wrong }), null);
+  // while the round runs, the shared stage shows colours but never letters
+  const st = JSON.stringify(room.stage());
+  assert.ok(!st.includes(wrong) && !st.includes(g.answer), 'stage leaks letters');
+  assert.ok(room.playerView(b).rows.length === 0 && room.playerView(a).rows[0].word === wrong, 'each player sees only their own words');
+  // b finds it first in 1 (100 + 5*20 + 50), a second in 2 (100 + 4*20 + 30)
+  g.input(b, { guess: g.answer });
+  g.input(a, { guess: g.answer });
+  assert.equal(b.score, 250);
+  assert.equal(a.score, 210);
+  assert.equal(g.phase, 'play', 'c is still guessing');
+  for (let i = 0; i < 6; i++) g.input(c, { guess: W.ANSWERS.find((w) => w !== g.answer) });
+  assert.equal(room.playerView(c).out, true);
+  assert.equal(g.phase, 'reveal', 'round ends when everyone is done');
+  assert.ok(JSON.stringify(room.stage()).includes(g.answer), 'the answer shows after the round');
+  assert.equal(g.input(c, { guess: g.answer }), null);
+  assert.equal(c.score, 0, 'no guesses after the round');
+  room.clearTimer();
+  console.log('✓ wordsprint rules: marks with repeated letters, word list, hidden letters, scoring by tries and place, round end');
 }
 
 async function heistRules() {
@@ -234,6 +281,7 @@ async function heistRules() {
 }
 
 (async () => {
+  sprintRules();
   await heistRules();
   await guestCannotCreate();
   await play('punchline', 3);
@@ -247,6 +295,8 @@ async function heistRules() {
   await play('truths', 5);
   await play('letterrush', 2);
   await play('letterrush', 4);
+  await play('wordsprint', 2);
+  await play('wordsprint', 5);
   await play('liarsdice', 2);
   await play('liarsdice', 5);
   await play('dotsboxes', 2);
