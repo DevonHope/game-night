@@ -4,7 +4,6 @@ import { GRID, START_F, MIN_LAND, decodeGrid, encodeGrid, startLand, gridWater, 
 import { drawMapPreview, setTheme, currentTheme } from '../render.js';
 import { DRAFT_KEY, cityIndex, loadMap } from '../maps.js';
 
-const THEME_KEY = 'gn.solo.transit.theme';
 const UNDO_MAX = 60;
 const $ = (id) => document.getElementById(id);
 const cv = $('ecv'), ctx = cv.getContext('2d');
@@ -20,23 +19,15 @@ let dirty = true, size = 0, dpr = 1;
 let saveTimer = 0, busy = false, deleteArmed = false;
 
 // ---------- theme ----------
-let theme = 'day';
-try { theme = localStorage.getItem(THEME_KEY) === 'night' ? 'night' : 'day'; } catch { /* storage may be blocked */ }
+// day or night comes from the shared switch (theme.js), shared with the game
+let theme = GNTheme.mode();
 function applyTheme() {
+  theme = GNTheme.mode();
   setTheme(theme);
-  document.body.classList.toggle('night', theme === 'night');
-  document.querySelector('meta[name="theme-color"]').content = theme === 'night' ? '#1c1f2c' : '#fdfbf6';
-  const b = $('btnTheme');
-  b.setAttribute('aria-pressed', String(theme === 'night'));
-  b.title = theme === 'night' ? 'Day mode' : 'Dark mode';
-  b.firstElementChild.className = theme === 'night' ? 'i-sun' : 'i-moon';
   dirty = true;
 }
-$('btnTheme').addEventListener('click', () => {
-  theme = theme === 'night' ? 'day' : 'night';
-  try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage may be blocked */ }
-  applyTheme();
-});
+GNTheme.onChange(applyTheme);
+$('btnTheme').replaceWith(GNTheme.button('nt-theme'));
 
 // ---------- drawing ----------
 function resize() {

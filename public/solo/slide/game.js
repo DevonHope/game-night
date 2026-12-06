@@ -249,7 +249,7 @@ import { startMenu } from '/solo/common/menu.js';
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = c.clientWidth, h = c.clientHeight;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-    const colors = ['#b388ff', '#9fa8ff', '#f39ad8', '#ffb38a', '#8fe3d6', '#ffd166'];
+    const colors = ['#c4aef0', '#a8b8f0', '#e8a0dc', '#f5bd92', '#86cfc3', '#f3d58a'];
     const parts = Array.from({ length: 140 }, () => ({
       x: w / 2 + (Math.random() - 0.5) * w * 0.3, y: h * 0.45,
       vx: (Math.random() - 0.5) * w * 1.6, vy: -(0.6 + Math.random()) * h * 1.1,

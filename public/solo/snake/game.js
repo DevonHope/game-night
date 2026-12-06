@@ -240,10 +240,21 @@ import { startMenu } from '/solo/common/menu.js';
   }
 
   // ---------- drawing ----------
-  const COLORS = {
-    board: '#1b1640', boardAlt: '#1f1a49', grid: 'rgba(255,255,255,0.03)',
-    head: '#3ddc97', tail: '#1c8f8a', food: '#ff5d8f', leaf: '#8be36b', dead: '#ff5d6c',
+  // pastels by day and by night (theme.js); redrawn when the player switches
+  const PALETTES = {
+    day: {
+      board: '#f8f4ec', boardAlt: '#f1ece2', walls: 'rgba(229,128,138,0.5)', wrap: 'rgba(95,180,140,0.5)',
+      head: '#6cc49a', tail: '#8aaee6', food: '#ef93ae', leaf: '#93c870', dead: '#e5808a',
+      shine: 'rgba(255,255,255,0.65)', eye: '#ffffff', pupil: '#2f3446',
+    },
+    night: {
+      board: '#1c1f2c', boardAlt: '#212538', walls: 'rgba(242,160,168,0.4)', wrap: 'rgba(158,216,182,0.35)',
+      head: '#9ed8b6', tail: '#7f9fd4', food: '#f2a3bd', leaf: '#b9d98a', dead: '#f2a0a8',
+      shine: 'rgba(255,255,255,0.5)', eye: '#ffffff', pupil: '#1c1f2c',
+    },
   };
+  let COLORS = PALETTES[GNTheme.mode()];
+  GNTheme.onChange((m) => { COLORS = PALETTES[m]; draw(performance.now()); });
 
   function mix(a, b, t) {
     const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
@@ -265,12 +276,12 @@ import { startMenu } from '/solo/common/menu.js';
     ctx.fillStyle = COLORS.boardAlt;
     for (let y = 0; y < rows; y++) for (let x = (y & 1); x < cols; x += 2) ctx.fillRect(x * c, y * c, c, c);
     if (mode === 'walls') {
-      ctx.strokeStyle = 'rgba(255,93,143,0.35)';
+      ctx.strokeStyle = COLORS.walls;
       ctx.lineWidth = Math.max(2, c * 0.08);
       ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, canvas.width - ctx.lineWidth, canvas.height - ctx.lineWidth);
     } else {
       ctx.setLineDash([c * 0.3, c * 0.3]);
-      ctx.strokeStyle = 'rgba(61,220,151,0.3)';
+      ctx.strokeStyle = COLORS.wrap;
       ctx.lineWidth = Math.max(2, c * 0.06);
       ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, canvas.width - ctx.lineWidth, canvas.height - ctx.lineWidth);
       ctx.setLineDash([]);
@@ -287,7 +298,7 @@ import { startMenu } from '/solo/common/menu.js';
       ctx.fillStyle = COLORS.food;
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillStyle = COLORS.shine;
       ctx.beginPath(); ctx.arc(cx - r * 0.35, cy - r * 0.35, r * 0.25, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = COLORS.leaf;
       ctx.beginPath(); ctx.ellipse(cx + r * 0.3, cy - r * 1.05, r * 0.42, r * 0.2, -0.5, 0, Math.PI * 2); ctx.fill();
@@ -324,15 +335,15 @@ import { startMenu } from '/solo/common/menu.js';
       const ex = cx + dx * fwd + -dy * side * sgn;
       const ey = cy + dy * fwd + dx * side * sgn;
       if (dead) {
-        ctx.strokeStyle = '#1a1030'; ctx.lineWidth = Math.max(1.5, c * 0.06);
+        ctx.strokeStyle = COLORS.pupil; ctx.lineWidth = Math.max(1.5, c * 0.06);
         ctx.beginPath();
         ctx.moveTo(ex - r, ey - r); ctx.lineTo(ex + r, ey + r);
         ctx.moveTo(ex + r, ey - r); ctx.lineTo(ex - r, ey + r);
         ctx.stroke();
       } else {
-        ctx.fillStyle = '#fff';
+        ctx.fillStyle = COLORS.eye;
         ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#14112b';
+        ctx.fillStyle = COLORS.pupil;
         ctx.beginPath(); ctx.arc(ex + dx * r * 0.4, ey + dy * r * 0.4, r * 0.55, 0, Math.PI * 2); ctx.fill();
       }
     }

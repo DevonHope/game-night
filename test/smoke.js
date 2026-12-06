@@ -51,6 +51,30 @@ class Client {
 const auth = require('../lib/auth');
 const signedIn = { Cookie: `gn_session=${auth.sign({ sub: 'test', name: 'Test Admin', exp: Date.now() + 10 * 60000 })}` };
 
+// Day or night per game, saved on the signed-in player's account.
+async function themePrefs() {
+  const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
+  const json = { 'Content-Type': 'application/json' };
+  const put = (body, headers = {}) => fetch(`${HTTP}/api/prefs/theme`, { method: 'PUT', headers: { ...json, ...signedIn, ...headers }, body: JSON.stringify(body) });
+  const get = (headers) => fetch(`${HTTP}/api/prefs`, { headers }).then((r) => r.json());
+  assert.deepEqual(await get({}), { signedIn: false }, 'guests are told to keep it in the browser');
+  assert.equal((await fetch(`${HTTP}/api/prefs/theme`, { method: 'PUT', headers: json, body: '{"key":"home","mode":"night"}' })).status, 401);
+  assert.equal((await put({ key: 'solo.mines', mode: 'night' })).status, 200);
+  assert.equal((await put({ key: 'room.quartets', mode: 'night' })).status, 200);
+  assert.equal((await put({ key: 'room.quartets', mode: 'day' })).status, 200);
+  assert.equal((await put({ key: 'solo.nope', mode: 'night' })).status, 400, 'only real games');
+  assert.equal((await put({ key: 'room.mines', mode: 'night' })).status, 400, 'mines is not a room game');
+  assert.equal((await put({ key: 'home', mode: 'dusk' })).status, 400);
+  assert.equal((await put({ key: 'home', mode: 'night' }, { Origin: 'https://evil.example' })).status, 403, 'other sites cannot change it');
+  assert.equal((await fetch(`${HTTP}/api/prefs/theme`, { method: 'PUT', headers: signedIn, body: '{"key":"home","mode":"night"}' })).status, 403, 'JSON only');
+  const mine = await get(signedIn);
+  assert.equal(mine.signedIn, true);
+  assert.equal(mine.theme['solo.mines'], 'night');
+  assert.equal(mine.theme['room.quartets'], 'day');
+  assert.equal(mine.theme.home, undefined);
+  console.log('✓ theme prefs: per game, per account, guests 401, bad keys and other sites refused');
+}
+
 async function guestCannotCreate() {
   const c = new Client('guest');
   await c.open();
@@ -355,6 +379,7 @@ async function heistRules() {
   quartetsRules();
   await heistRules();
   await guestCannotCreate();
+  await themePrefs();
   await play('punchline', 3);
   await play('fakeout', 2);
   await play('fakeout', 5);

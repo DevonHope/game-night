@@ -36,8 +36,8 @@
 .ed-sw { width: 1em; height: 1em; border-radius: 50%; border: 1px solid var(--line); display: inline-block; }
 .ed-sw.water { background: #cfe5f0; }
 .ed-sw.land { background: #f8f4ec; }
-body.night .ed-sw.water { background: #2c3e5c; }
-body.night .ed-sw.land { background: #1c1f2c; }
+html.night .ed-sw.water { background: #2c3e5c; }
+html.night .ed-sw.land { background: #1c1f2c; }
 .ed-undo { display: inline-flex; gap: .3rem; }
 .ed-undo button { width: 2.6rem; height: 2.6rem; padding: 0; justify-content: center; font-size: 1.2rem; }
 .ed-undo button:disabled { opacity: .4; cursor: default; }

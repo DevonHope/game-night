@@ -20,7 +20,7 @@ module.exports = {
   id: 'quartets',
   name: 'Quartets',
   emoji: '🔗',
-  accent: '#c77dff',
+  accent: '#c4aef0',
   tagline: 'Sixteen words, four hidden groups of four. Everyone races through the same board.',
   howTo: [
     'Each round is one board of 16 words, the same for everyone. They make four groups of four with something in common.',

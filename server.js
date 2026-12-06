@@ -9,6 +9,7 @@ const GAMES = require('./games');
 const auth = require('./lib/auth');
 const { soloList } = require('./games/solo');
 const communityMaps = require('./lib/maps');
+const prefs = require('./lib/prefs');
 
 const PORT = Number(process.env.PORT) || 8080;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -121,9 +122,33 @@ async function mapsApi(req, res, p) {
   }
 }
 
+// Day or night per game, saved to the player's account: GET /api/prefs, PUT /api/prefs/theme.
+// Guests get { signedIn: false } and keep their choice in their own browser.
+const PREF_GAMES = { solo: new Set(soloList().map((g) => g.id)), room: new Set(Object.keys(GAMES)) };
+async function prefsApi(req, res, p) {
+  const json = (status, data) => respond(res, status, TYPES['.json'], JSON.stringify(data), 'no-store');
+  const user = auth.userFrom(req);
+  if (p === '/api/prefs' && req.method === 'GET') return json(200, user ? { signedIn: true, theme: prefs.themes(user) } : { signedIn: false });
+  if (p !== '/api/prefs/theme') return json(404, { error: 'Not found.' });
+  if (req.method !== 'PUT') return json(405, { error: 'Method not allowed.' });
+  if (!user) return json(401, { error: 'Sign in first.' });
+  if (!sameOrigin(req) || !/^application\/json\b/.test(req.headers['content-type'] || '')) return json(403, { error: 'Not allowed.' });
+  try {
+    const body = await readJson(req, 1024);
+    prefs.setTheme(user, body.key, body.mode, PREF_GAMES);
+    return json(200, { ok: true });
+  } catch (err) {
+    if (err instanceof prefs.PrefsError || err instanceof communityMaps.MapError) return json(err.status, { error: err.message });
+    throw err;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://local');
   const p = url.pathname;
+  if (p.startsWith('/api/prefs')) {
+    return prefsApi(req, res, p).catch((err) => { console.error(err); respond(res, 500, 'text/plain', 'Server error'); });
+  }
   if (p.startsWith('/api/transit/maps')) {
     return mapsApi(req, res, p).catch((err) => { console.error(err); respond(res, 500, 'text/plain', 'Server error'); });
   }

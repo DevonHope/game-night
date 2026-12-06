@@ -28,7 +28,7 @@ The home page is two buttons: **Play together** (`/#together`: the room games, t
 |---|---|
 | 🏁 Word Sprint | Find the five-letter word in six guesses (original game in the word-guessing genre). Daily (same word for everyone, streaks), Endless, or Against the clock (3 minutes). The menu's Race friends button opens a Word Sprint room. |
 | 🔗 Quartets | Sort 16 words into four groups of four (original game in the word-grouping genre). Daily (same board for everyone, streaks), Endless, or Against the clock (one board, each mistake adds 15 s). The menu's Race friends button opens a Quartets room. |
-| 🚇 Transit Lines | Draw metro lines across a growing city and keep passengers moving (original game in the transit-builder genre; pastel lines, day or dark mode). Maps: a random river, real metro cities (water from OpenStreetMap) or community maps made in the editor. |
+| 🚇 Transit Lines | Draw metro lines across a growing city and keep passengers moving (original game in the transit-builder genre). Maps: a random river, real metro cities (water from OpenStreetMap) or community maps made in the editor. |
 | 💣 Mines | Clear the field from the number clues. |
 | 🔢 Sudoku | Generated puzzles with unique solutions. |
 | 🐍 Snake | Walls or wrap mode; keyboard, swipe or on-screen D-pad. |
@@ -93,8 +93,13 @@ git ignores.
   
   Hidden information (the Word Heist key) only ever goes into `playerView` for the people allowed to see it.
 - **`public/play.js`**: renders `stage` + `view` for any screen size.
+- **Day and night:** every page is pastel, by day (cream) or by night (deep slate), with a 🌙/☀️ switch on the home page, each game's top bar, the solo start menu and the room screen.
+  - The colours are variables in `public/style.css`: `:root` holds day, `html.night` holds night. Pages use the variables, never fixed colours. `--accent` is each game's pastel, and `--accent-ink` is the same hue dark or light enough for text.
+  - `public/theme.js` (a plain script at the top of every page's `<head>`, so there's no flash) remembers the choice **per game**. `<html data-theme-key>` names the game: `home`, `solo.<id>` or `room.<id>`; the room page switches key once it knows the game.
+  - Every browser keeps the choice in localStorage (`gn.<key>.theme`). For signed-in players it is also saved to their account through `GET /api/prefs` and `PUT /api/prefs/theme` (same-origin JSON, real game ids only), so it follows them to other devices. The server keeps it in `data/prefs.json`, keyed by the sign-in subject. Guests in a room have no account, so their choice stays in their browser.
+  - A page that draws on a canvas (Transit Lines, Snake) keeps a day and a night palette and repaints on `GNTheme.onChange`.
 - **Adding a game:** write the module, add it to `games/index.js`, and add view types to `play.js` if it needs new ones.
-- **Adding a solo game:** put a self-contained page in `public/solo/<id>/index.html` (no inline scripts or styles; the CSP forbids them) and add its card to `games/solo.js`. A card only shows once the page exists.
+- **Adding a solo game:** put a self-contained page in `public/solo/<id>/index.html` (no inline scripts or styles; the CSP forbids them) and add its card to `games/solo.js`. A card only shows once the page exists. Give the page `<html data-theme-key="solo.<id>">` and `<script src="/theme.js"></script>` before its stylesheets, and colour it with the site's variables.
 - **Linking a game hosted elsewhere:** add `{ "name", "url", "emoji", "description", "players" }` to `config/links.json`. It is read on each request, so no restart is needed.
 
 ## Run / update / test
