@@ -1,6 +1,7 @@
 import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
 import { board as wsBoard, keyboard as wsKeyboard, racerCard, bindKeys, typeKey } from '/wordsprint/ui.js';
+import { grid as qtGrid, foundRow, mistakes as qtMistakes, racerCard as qtRacer, toggle as qtToggle, keepOrder, shuffled } from '/quartets/ui.js';
 
 const app = document.getElementById('app');
 const offline = document.getElementById('offline');
@@ -22,6 +23,7 @@ let focusKey = '';
 let draftTimer = null;
 let bidPick = { key: '', qty: 1, face: 2 }; // Liar's Dice: the bid being put together
 const ws = { key: '', typed: '', shake: 0, sent: -1 }; // Word Sprint: the guess being typed
+const qt = { key: '', order: [], sel: new Set(), shake: 0, seen: 0, sent: false }; // Quartets: tile order and the pick
 const drafts = {};
 
 const conn = connect({
@@ -60,6 +62,7 @@ const conn = connect({
       } else {
         toast(m.msg);
         if (lastMsg?.view?.type === 'sprint') { ws.sent = -1; ws.shake++; rerender(); } // a rejected guess wiggles
+        if (lastMsg?.view?.type === 'quartets') { qt.sent = false; rerender(); }
       }
     }
   },
@@ -455,6 +458,46 @@ const VIEWS = {
     ];
   },
 
+  quartets(v, m) {
+    if (qt.key !== v.key) Object.assign(qt, { key: v.key, order: [], sel: new Set(), shake: 0, seen: 0, sent: false });
+    qt.order = keepOrder(qt.order, v.tiles);
+    qt.sel = new Set([...qt.sel].filter((w) => v.tiles.includes(w)));
+    if (v.last && v.last.n !== qt.seen) { // the answer to our last guess
+      qt.seen = v.last.n; qt.sent = false;
+      if (v.last.kind === 'hit') qt.sel = new Set();
+      else { qt.shake++; toast(v.last.kind === 'away' ? 'One away…' : 'Not a group'); }
+    }
+    const playing = v.phase === 'play' && !v.solved && !v.out;
+    const tap = (w) => { if (!playing || qt.sent) return; qt.sel = qtToggle(qt.sel, w); qt.shake = 0; rerender(); };
+    const submit = () => { if (qt.sel.size !== 4 || qt.sent) return; qt.sent = true; input({ pick: [...qt.sel] }); rerender(); };
+    const others = m.stage.racers.filter((r) => r.pid !== m.me.pid);
+    if (v.phase === 'reveal') {
+      const mine = new Set(v.found.map((g) => g.label));
+      return [
+        h('p', { class: 'kicker' }, v.kicker),
+        h('p', { class: `qt-status${v.solved ? ' good' : ''}` }, v.solved ? `You found all four. +${v.points}` : `You found ${v.found.length} of 4${v.points ? `. +${v.points}` : ''}`),
+        h('div', { class: 'qt-board' }, v.groups.map((g) => foundRow(g, { missed: !mine.has(g.label) }))),
+        h('div', { class: 'qt-racers big' }, m.stage.racers.map((r) => qtRacer(r, { me: r.pid === m.me.pid, max: v.max }))),
+      ];
+    }
+    const status = v.solved
+      ? h('p', { class: 'qt-status good' }, `All four! +${v.points}${v.place <= 3 ? ` (${['first', 'second', 'third'][v.place - 1]})` : ''}`)
+      : v.out ? h('p', { class: 'qt-status' }, 'Out of mistakes. Watch the others finish…')
+        : qtMistakes(v.mistakes, v.max);
+    return [
+      h('p', { class: 'kicker' }, v.kicker),
+      others.length ? h('div', { class: 'qt-racers strip' }, others.map((r) => qtRacer(r, { max: v.max }))) : null,
+      h('div', { class: 'qt-board' },
+        v.found.map((g) => foundRow(g)),
+        v.tiles.length ? qtGrid({ tiles: qt.order, selected: qt.sel, onTap: tap, disabled: !playing, shake: qt.shake }) : null),
+      status,
+      playing && h('div', { class: 'qt-actions' },
+        h('button', { class: 'btn', type: 'button', onclick: () => { qt.order = shuffled(qt.order); rerender(); } }, 'Shuffle'),
+        h('button', { class: 'btn', type: 'button', disabled: !qt.sel.size, onclick: () => { qt.sel = new Set(); rerender(); } }, 'Deselect'),
+        h('button', { class: 'btn primary', type: 'button', disabled: qt.sel.size !== 4 || qt.sent, onclick: submit }, 'Submit')),
+    ];
+  },
+
   dots(v, m) {
     const s = m.stage;
     return [
@@ -658,7 +701,7 @@ function clueForm(v) {
     h('button', { class: 'btn primary', type: 'submit' }, 'Give clue'));
 }
 
-const SKIP_LABEL = { prompt: 'Skip ▸', options: 'Skip ▸', reveal: 'Next ▸', words: 'Build board now ▸', sprint: 'End round ▸' };
+const SKIP_LABEL = { prompt: 'Skip ▸', options: 'Skip ▸', reveal: 'Next ▸', words: 'Build board now ▸', sprint: 'End round ▸', quartets: 'End round ▸' };
 
 function adminBar(m) {
   if (!m.me.controls || m.state !== 'playing') return null;
