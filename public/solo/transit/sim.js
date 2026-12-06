@@ -9,8 +9,13 @@ export const LINE_NAMES = ['Rose', 'Sky', 'Mint', 'Peach', 'Lavender', 'Butter',
 export const MAX_LINES = LINE_COLORS.length;
 export const WEEK = 70;                 // seconds of game time per week
 export const DAY = WEEK / 7;
-export const STATION_R = 15;
-export const LINE_W = 8;
+// Symbol sizes in world units. They grow a little as the city grows past its first map
+// square and the camera zooms out, so stations stay a playable size on a phone.
+// (Live bindings: importers always see the current values.)
+const BASE_STATION_R = 15, BASE_LINE_W = 8;
+export let STATION_R = BASE_STATION_R;
+export let LINE_W = BASE_LINE_W;
+const symbolScale = (f) => (f <= 1 ? 1 : Math.round(f ** 0.75 * 10) / 10); // steps of 0.1
 export const BASE_CAP = 6;              // riders per train
 export const CARRIAGE_CAP = 4;          // extra riders per carriage
 export const STATION_CAP = 6;           // waiting riders before the crowd timer runs
@@ -36,10 +41,14 @@ function shuffle(a) {
 }
 
 export class Game {
-  // water: from water.js (riverWater or gridWater for the same W × H)
+  // water: from water.js (riverWater or gridWater for the same W × H). water.maxF says how
+  // far past W × H its map reaches, so how far the city can grow.
   constructor(W, H, water) {
     this.W = W; this.H = H;
     this.water = water;
+    this.maxF = water.maxF || 1;
+    this.legCache = new Map();
+    this.z = 1; STATION_R = BASE_STATION_R; LINE_W = BASE_LINE_W;
     this.t = 0; this.score = 0; this.over = false; this.lost = null;
     this.stations = []; this.byId = new Map();
     this.lines = []; this.trains = [];
@@ -61,15 +70,25 @@ export class Game {
   get speed() { return 62 * (1 + 0.15 * this.expressLevel); }
   get day() { return Math.floor((this.t % WEEK) / DAY); }
 
-  region() {
-    const f = this.regionF;
+  region(f = this.regionF) {
     return { x: this.W * (1 - f) / 2, y: this.H * (1 - f) / 2, w: this.W * f, h: this.H * f };
+  }
+  // The whole map the city can ever grow into.
+  extent() { return this.region(this.maxF); }
+
+  grow(f) {
+    this.regionF = Math.min(this.maxF, Math.max(this.regionF, f));
+    const z = symbolScale(this.regionF);
+    if (z !== this.z) {
+      this.z = z; STATION_R = BASE_STATION_R * z; LINE_W = BASE_LINE_W * z;
+      this.rebuild(); // side-by-side spacing follows the line width
+    }
   }
 
   // ---------- stations & riders ----------
   spawnStation(shape, spread = 1) {
-    const r = this.region(), m = 34;
-    let minD = 100 * spread;
+    const r = this.region(), m = 34 * this.z;
+    let minD = 100 * spread * this.z;
     for (let attempt = 0; attempt < 140; attempt++) {
       if (attempt === 70) minD *= 0.88;
       const x = r.x + m + Math.random() * (r.w - 2 * m), y = r.y + m + Math.random() * (r.h - 2 * m);
@@ -112,7 +131,7 @@ export class Game {
     if (this.over || this.weekPending) return;
     this.t += dt;
     const wf = this.t / WEEK;
-    this.regionF = Math.min(1, Math.max(this.regionF, 0.52 + 0.07 * wf));
+    this.grow(0.52 + 0.07 * wf);
 
     if (this.t >= this.nextWeekAt) {
       this.week++; this.nextWeekAt += WEEK;
@@ -120,7 +139,7 @@ export class Game {
       return;
     }
     if (this.t >= this.nextStationAt) {
-      if (!this.spawnStation(this.pickNewShape())) this.regionF = Math.min(1, this.regionF + 0.03);
+      if (!this.spawnStation(this.pickNewShape())) this.grow(this.regionF + 0.03);
       this.nextStationAt = this.t + Math.max(5.5, 12.5 - 1.1 * wf) + Math.random() * 3;
     }
     const rate = Math.min(0.11, 0.045 + 0.0075 * wf);
@@ -270,9 +289,20 @@ export class Game {
   }
   lineById(id) { return this.lines.find((l) => l.id === id); }
 
+  // Between two points a line runs straight and at 45°, bending near one end or the other.
+  // Take the bend that crosses less water, so a route along a shore stays dry instead of
+  // dipping into the bay; when both are the same, keep the usual bend.
+  legsBetween(a, b) {
+    const one = metroLegs(a, b);
+    if (one.length < 3) return one;
+    const two = metroLegs(b, a).reverse();
+    return this.water.crossings(two) < this.water.crossings(one) ? two : one;
+  }
   segmentLegs(aId, bId) {
-    const a = this.byId.get(aId), b = this.byId.get(bId);
-    return aId < bId ? metroLegs(a, b) : metroLegs(b, a).reverse();
+    const lo = Math.min(aId, bId), hi = Math.max(aId, bId), key = lo + '-' + hi;
+    let legs = this.legCache.get(key);
+    if (!legs) { legs = this.legsBetween(this.byId.get(lo), this.byId.get(hi)); this.legCache.set(key, legs); }
+    return aId < bId ? legs.slice() : legs.slice().reverse();
   }
 
   crossingsFor(list, loop) {
@@ -377,8 +407,7 @@ export class Game {
       for (const [a, b] of segs(L)) {
         const users = use.get(key(a, b)), k = users.indexOf(L.id);
         const o = (k - (users.length - 1) / 2) * gap;
-        const sa = this.byId.get(Math.min(a, b)), sb = this.byId.get(Math.max(a, b));
-        let off = offsetPolyline(metroLegs(sa, sb), o);
+        let off = offsetPolyline(this.segmentLegs(Math.min(a, b), Math.max(a, b)), o);
         if (a > b) off = off.reverse();
         bounds.push([pts.length, pts.length + off.length - 1]);
         pts.push(...off);
@@ -393,19 +422,55 @@ export class Game {
       L.path = path;
       L.idx = new Map(L.stations.map((id, i) => [id, i]));
       L.tunnels = this.crossingsFor(L.stations, L.loop);
+    }
+    this.placeHandles(segs);
+    this.version++;
+  }
+
+  // The T-shaped tab at each open line end points one of 8 ways (every 45 degrees): straight
+  // on from the line if that way is free, otherwise the nearest way no line at the station
+  // takes and no other tab sits on. If it can, its tip stays on land, clear of other stations and
+  // not right beside another tab.
+  placeHandles(segs) {
+    const sector = (dx, dy) => ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+    const leaving = (pts, from) => { // the way a leg list leaves its first point
+      for (const q of pts) if (dist(q, from) > 1) return sector(q.x - from.x, q.y - from.y);
+      return null;
+    };
+    const taken = new Map(); // station id -> Set of sectors
+    const take = (id, k) => { if (k === null) return; if (!taken.has(id)) taken.set(id, new Set()); taken.get(id).add(k); };
+    for (const L of this.lines) for (const [a, b] of segs(L)) {
+      const legs = this.segmentLegs(a, b);
+      take(a, leaving(legs, legs[0]));
+      take(b, leaving(legs.slice().reverse(), legs[legs.length - 1]));
+    }
+    const len = 34 * this.z, order = [0, 1, -1, 2, -2, 3, -3];
+    const tabs = new Map(); // station id -> Set of sectors holding a tab
+    for (const L of this.lines) {
       L.handles = [];
-      if (!L.loop) {
-        const n = pts.length;
-        const mk = (end, p, q) => {
-          const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy) || 1;
-          return { end, bx: p.x, by: p.y, x: p.x + dx / len * 34, y: p.y + dy / len * 34, ux: dx / len, uy: dy / len };
-        };
-        let q = 1; while (q < n - 1 && dist(pts[q], pts[0]) < 1) q++;
-        let r = n - 2; while (r > 0 && dist(pts[r], pts[n - 1]) < 1) r--;
-        L.handles.push(mk('head', pts[0], pts[q]), mk('tail', pts[n - 1], pts[r]));
+      if (L.loop) continue;
+      const pts = L.path.pts, n = pts.length;
+      for (const [end, p, sid, nid] of [['head', pts[0], L.stations[0], L.stations[1]],
+        ['tail', pts[n - 1], L.stations[L.stations.length - 1], L.stations[L.stations.length - 2]]]) {
+        const legs = this.segmentLegs(sid, nid), st = this.byId.get(sid);
+        const back = leaving(legs, legs[0]);
+        const straight = back === null ? 0 : (back + 4) % 8;
+        const used = taken.get(sid) || new Set();
+        const ways = order.map((d) => (straight + d + 8) % 8).filter((k) => !used.has(k));
+        const tip = (k) => ({ x: st.x + Math.cos(k * Math.PI / 4) * (len + STATION_R), y: st.y + Math.sin(k * Math.PI / 4) * (len + STATION_R) });
+        const near = (q) => this.stations.some((o) => o.id !== sid && dist(o, q) < STATION_R * 2.2);
+        const mine = tabs.get(sid) || new Set();
+        const beside = (w) => mine.has((w + 1) % 8) || mine.has((w + 7) % 8); // crossbars would touch
+        const score = (w) => { const q = tip(w); return (this.water.isWater(q.x, q.y) ? 4 : 0) + (near(q) ? 2 : 0) + (beside(w) ? 1 : 0); };
+        let k = ways.length ? ways[0] : straight;
+        for (const w of ways) if (score(w) < score(k)) k = w; // first (closest to straight) wins ties
+        take(sid, k);
+        if (!tabs.has(sid)) tabs.set(sid, new Set());
+        tabs.get(sid).add(k);
+        const ux = Math.cos(k * Math.PI / 4), uy = Math.sin(k * Math.PI / 4);
+        L.handles.push({ end, sector: k, bx: p.x, by: p.y, x: p.x + ux * len, y: p.y + uy * len, ux, uy });
       }
     }
-    this.version++;
   }
 
   // Cost-to-go for every rider shape: R = riding a line from station index i in direction d,

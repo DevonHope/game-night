@@ -3,7 +3,7 @@
 //   'city:<id>'       a real city (water from OpenStreetMap), files in /solo/transit/maps/cities/
 //   'community:<id>'  a map a player made in the editor, stored by the server
 //   'draft'           the editor's unsaved map in this browser (for a test run)
-import { decodeGrid } from './water.js';
+import { decodeGrid, decodeOuter } from './water.js';
 
 export const DRAFT_KEY = 'gn.solo.transit.draft';
 const CITY_DIR = '/solo/transit/maps/cities/';
@@ -49,7 +49,7 @@ export async function loadMap(ref) {
     const r = await fetch(`${CITY_DIR}${m[2]}.json`);
     if (!r.ok) throw new Error('That city map is missing.');
     const c = await r.json();
-    return { ref, name: c.name, sub: c.country, cells: decodeGrid(c.water), credit: c.attribution };
+    return { ref, name: c.name, sub: c.country, cells: decodeGrid(c.water), outer: c.outer ? decodeOuter(c.outer) : null, credit: c.attribution };
   }
   const r = await fetch(`/api/transit/maps/${m[2]}`, { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status === 404 ? 'That community map was deleted.' : `Could not load the map (${r.status}).`);

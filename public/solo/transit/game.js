@@ -102,7 +102,7 @@ function updateCamera(dt, snap = false) {
 // ---------- game lifecycle ----------
 function newGame() {
   const [W, H] = worldSize();
-  game = new Game(W, H, mapInfo.cells ? gridWater(mapInfo.cells, W, H) : riverWater(W, H));
+  game = new Game(W, H, mapInfo.cells ? gridWater(mapInfo.cells, W, H, mapInfo.outer, true) : riverWater(W, H));
   cam = null; acc = 0; ui.drag = null; ui.highlight = -1; ui.armInterchange = false; popLine = -1;
   el.pop.hidden = true;
   updateCamera(0, true);
@@ -653,7 +653,7 @@ const hook = {
       linesTotal: game.linesTotal, tunnelsTotal: game.tunnelsTotal, tunnelsUsed: game.tunnelsUsed(),
       pool: { ...game.pool }, offers: game.offers && game.offers.slice(),
       stations: game.stations.map((s) => ({ id: s.id, shape: s.shape, x: s.x, y: s.y, client: toClient(s.x, s.y), waiting: s.waiting.length, crowd: s.crowd })),
-      lines: game.lines.map((L) => ({ id: L.id, stations: L.stations.slice(), loop: L.loop, tunnels: L.tunnels, trains: L.trains.length, handles: L.handles.map((h) => ({ end: h.end, client: toClient(h.x, h.y) })), leaving: Object.fromEntries(L.stations.map((sid) => [sid, leavingAngles(L, sid)])) })),
+      lines: game.lines.map((L) => ({ id: L.id, stations: L.stations.slice(), loop: L.loop, tunnels: L.tunnels, trains: L.trains.length, handles: L.handles.map((h) => ({ end: h.end, sector: h.sector, client: toClient(h.x, h.y) })), leaving: Object.fromEntries(L.stations.map((sid) => [sid, leavingAngles(L, sid)])) })),
       trains: game.trains.map((t) => ({ line: t.line.id, cargo: t.cargo.length, state: t.state, client: toClient(t.x, t.y) })),
       map: mapInfo.ref, theme,
     };
@@ -667,6 +667,19 @@ if (TEST) {
     dirty = true;
     return { t: game.t, score: game.score };
   };
+  // grow the city to f times its first size (as weeks of play would)
+  hook.grow = (f) => { game.grow(f); updateCamera(0, true); dirty = true; return { regionF: game.regionF, maxF: game.maxF, z: game.z }; };
+  // a station at an exact world point, for route checks
+  hook.addStation = (x, y, shape = 'circle') => {
+    const s = { id: game.nextId++, x, y, shape, waiting: [], crowd: 0, interchange: false, born: game.t };
+    game.stations.push(s); game.byId.set(s.id, s); game.version++; dirty = true;
+    return { id: s.id, client: toClient(x, y) };
+  };
+  hook.world = () => ({ W: game.W, H: game.H, regionF: game.regionF, maxF: game.maxF, z: game.z, region: game.region() });
+  hook.isWater = (x, y) => game.water.isWater(x, y);
+  hook.legs = (a, b) => ({ legs: game.segmentLegs(a, b), crossings: game.water.crossings(game.segmentLegs(a, b)) });
+  hook.crossingsOf = (pts) => game.water.crossings(pts);
+  hook.clear = (x, y) => game.water.clear(x, y, STATION_R + 14);
 }
 window.__transit = Object.freeze(hook);
 
