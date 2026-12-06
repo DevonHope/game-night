@@ -24,7 +24,7 @@
 }
 .qt-tile.long { font-size: clamp(.6rem, calc(var(--qt-row) * .2), .92rem); }
 .qt-tile.xlong { font-size: clamp(.52rem, calc(var(--qt-row) * .165), .8rem); letter-spacing: 0; }
-.qt-tile:hover:not(:disabled) { background: color-mix(in srgb, var(--panel-2) 70%, var(--accent)); }
+.qt-tile:hover:not(:disabled):not(.on) { background: color-mix(in srgb, var(--panel-2) 70%, var(--accent)); }
 .qt-tile:active:not(:disabled) { transform: scale(.96); }
 /* picked: filled with the accent and a notched corner, so it isn't colour alone */
 .qt-tile.on {
