@@ -653,7 +653,7 @@ const hook = {
       linesTotal: game.linesTotal, tunnelsTotal: game.tunnelsTotal, tunnelsUsed: game.tunnelsUsed(),
       pool: { ...game.pool }, offers: game.offers && game.offers.slice(),
       stations: game.stations.map((s) => ({ id: s.id, shape: s.shape, x: s.x, y: s.y, client: toClient(s.x, s.y), waiting: s.waiting.length, crowd: s.crowd })),
-      lines: game.lines.map((L) => ({ id: L.id, stations: L.stations.slice(), loop: L.loop, tunnels: L.tunnels, trains: L.trains.length, handles: L.handles.map((h) => ({ end: h.end, client: toClient(h.x, h.y) })), leaving: Object.fromEntries(L.stations.map((sid) => [sid, leavingAngles(L, sid)])) })),
+      lines: game.lines.map((L) => ({ id: L.id, stations: L.stations.slice(), loop: L.loop, tunnels: L.tunnels, trains: L.trains.length, handles: L.handles.map((h) => ({ end: h.end, sector: h.sector, client: toClient(h.x, h.y) })), leaving: Object.fromEntries(L.stations.map((sid) => [sid, leavingAngles(L, sid)])) })),
       trains: game.trains.map((t) => ({ line: t.line.id, cargo: t.cargo.length, state: t.state, client: toClient(t.x, t.y) })),
       map: mapInfo.ref, theme,
     };
