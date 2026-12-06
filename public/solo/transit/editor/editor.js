@@ -172,7 +172,7 @@ for (const b of document.querySelectorAll('[data-tool]')) {
 
 // ---------- starting points ----------
 function riverCells() {
-  const S = 1024, w = riverWater(S, S), flip = Math.random() < 0.5, out = new Uint8Array(GRID * GRID);
+  const S = 1024, w = riverWater(S, S, 1), flip = Math.random() < 0.5, out = new Uint8Array(GRID * GRID);
   for (let y = 0; y < GRID; y++) {
     for (let x = 0; x < GRID; x++) {
       const px = ((x + 0.5) / GRID) * S, py = ((y + 0.5) / GRID) * S;

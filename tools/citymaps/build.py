@@ -2,11 +2,14 @@
 
 For every city in cities.json: fetch water features around the centre from the
 Overpass API (cached under .cache/), rasterise them, and write a 128 x 128
-water grid to public/solo/transit/maps/cities/<id>.json plus index.json.
+water grid (16 km) to public/solo/transit/maps/cities/<id>.json plus index.json.
+Each file also gets an outer ring: a 160 x 160 grid of 250 m cells (40 km) centred
+on the map, which the game grows into once the first 16 km are full.
 
 Usage (from this folder, see README.md for the Docker one-liner):
-    python build.py                 # all cities
+    python build.py                 # all cities (map and outer ring)
     python build.py london paris    # only these ids (index.json still covers all files)
+    python build.py --outer         # add outer rings to map files that have none
 """
 import argparse, base64, gzip, hashlib, json, math, os, sys, time
 
@@ -19,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "overpass")
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "public", "solo", "transit", "maps", "cities"))
 UA = "game-night-citymaps/1.0 (self-hosted hobby game)"
-ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
+ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
 
 KM = 16                    # map side
 GRID = 128                 # output cells per side
@@ -30,6 +33,13 @@ FULL_KM = KM + 2 * NUDGE_KM
 FULL = int(round(FULL_KM * 1000 / PX_M))  # 768 hi-res pixels: map plus nudge margin
 QUERY_HALF_KM = FULL_KM / 2 + 0.5
 KM_PER_DEG = 111.32
+
+# Outer ring: each cell is 2 x 2 map cells, so the game can merge it with the map
+OUTER_GRID = 160                               # cells per side (250 m each)
+OUTER_KM = KM * OUTER_GRID * 2 / GRID          # 40 km
+OUTER_PX_M = OUTER_KM * 1000 / (OUTER_GRID * SUB)  # 62.5 m per hi-res pixel
+OUTER_MARGIN_KM = 2                            # extra around it so coastlines classify sea/land
+OUTER_TILES = 2                                # fetched as 2 x 2 boxes about the size of a map query
 
 START_F = 0.52             # the engine places the first stations in the middle 52%
 MID_A = round(GRID * (1 - START_F) / 2)
@@ -42,7 +52,7 @@ RIVER_WIDE_M = 45          # river stretches this wide (from their area polygon)
 RIVER_GAP_M = 1500         # bridge over gaps up to this long between wide stretches
 RIVER_MIN_RUN_M = 400      # shorter kept stretches are dropped
 RIVER_TAG_MIN_M = 40       # rivers with no polygon are drawn if their width tag says this
-RIVER_RADIUS_PX = 4.5      # drawn half-width: 9 px = 281 m = ~2.25 cells
+RIVER_RADIUS_M = 140.625   # drawn half-width: 281 m wide = ~2.25 map cells
 MIN_WATER_CELLS = 10       # smaller water blobs (ponds) are removed
 MIN_LAND_CELLS = 6         # smaller land specks are flooded
 
@@ -61,20 +71,28 @@ out geom;"""
 
 
 # ---------------------------------------------------------------- Overpass
+PRIMARY = 0  # index into ENDPOINTS (--endpoint), so two runs can share the work
+
+
 def overpass(city_id, lat, lon, log):
     dlat = QUERY_HALF_KM / KM_PER_DEG
     dlon = QUERY_HALF_KM / (KM_PER_DEG * math.cos(math.radians(lat)))
-    bb = f"{lat - dlat:.5f},{lon - dlon:.5f},{lat + dlat:.5f},{lon + dlon:.5f}"
+    return overpass_bbox(city_id, (lat - dlat, lon - dlon, lat + dlat, lon + dlon), log)
+
+
+def overpass_bbox(name, box, log):
+    """Water features in box = (south, west, north, east), cached by the query text."""
+    bb = ",".join(f"{v:.5f}" for v in box)
     q = QUERY.format(bb=bb)
     key = hashlib.sha1(q.encode()).hexdigest()[:10]
-    path = os.path.join(CACHE, f"{city_id}-{key}.json.gz")
+    path = os.path.join(CACHE, f"{name}-{key}.json.gz")
     if os.path.exists(path):
         with gzip.open(path, "rt") as f:
             return json.load(f)
     os.makedirs(CACHE, exist_ok=True)
     delay = 15
     for attempt in range(10):
-        url = ENDPOINTS[attempt % 2 if attempt >= 2 else 0]
+        url = ENDPOINTS[(PRIMARY + (attempt % 2 if attempt >= 2 else 0)) % len(ENDPOINTS)]
         try:
             r = requests.post(url, data={"data": q}, headers={"User-Agent": UA}, timeout=240)
             if r.status_code == 200:
@@ -259,7 +277,7 @@ def chain_rivers(rivers):
 
 
 # ---------------------------------------------------------------- rasterise
-def rasterise(fr, areas, coast, rivers):
+def rasterise(fr, areas, coast, rivers, px_m=PX_M):
     n = fr.n
     water = np.zeros((n, n), dtype=bool)
     for paths in areas:
@@ -326,28 +344,29 @@ def rasterise(fr, areas, coast, rivers):
             cov = inside.copy()
             cov[inside] = base[r[inside], c[inside]]
             if tree is not None and cov.any():
-                width[cov] = 2 * tree.query(p[cov])[0] * PX_M
+                width[cov] = 2 * tree.query(p[cov])[0] * px_m
             keep = width >= RIVER_WIDE_M
             idx = np.flatnonzero(keep)
             if len(idx) >= 2:
                 for a, g in zip(idx[:-1], np.diff(idx)):
-                    if 1 < g <= RIVER_GAP_M / PX_M:
+                    if 1 < g <= RIVER_GAP_M / px_m:
                         keep[a:a + g] = True
             # drop short kept runs (a pond-like bulge on a small river)
             edges = np.flatnonzero(np.diff(np.concatenate([[0], keep.astype(np.int8), [0]])))
             for a, b in zip(edges[::2], edges[1::2]):
-                if b - a < RIVER_MIN_RUN_M / PX_M:
+                if b - a < RIVER_MIN_RUN_M / px_m:
                     keep[a:b] = False
         plot(marks, p[keep & inside])
     if marks.any():
-        rr = int(math.ceil(RIVER_RADIUS_PX))
+        rad = RIVER_RADIUS_M / px_m
+        rr = int(math.ceil(rad))
         yy, xx = np.mgrid[-rr:rr + 1, -rr:rr + 1]
-        marks = ndimage.binary_dilation(marks, structure=(xx * xx + yy * yy) <= RIVER_RADIUS_PX ** 2)
+        marks = ndimage.binary_dilation(marks, structure=(xx * xx + yy * yy) <= rad ** 2)
     return base | marks
 
 
-def to_grid(hi):
-    g = hi.reshape(GRID, SUB, GRID, SUB).mean(axis=(1, 3)) >= 0.5
+def to_grid(hi, grid=GRID):
+    g = hi.reshape(grid, SUB, grid, SUB).mean(axis=(1, 3)) >= 0.5
     four = ndimage.generate_binary_structure(2, 1)
     lab, nl = ndimage.label(g, structure=four)
     if nl:
@@ -420,12 +439,78 @@ def build_city(c, log):
     return g, round(lat, 4), round(lon, 4), note, stats
 
 
+def build_outer(doc, log):
+    """The outer ring around a built map: same centre (after any nudge), 250 m cells."""
+    lat, lon = doc["lat"], doc["lon"]
+    full_km = OUTER_KM + 2 * OUTER_MARGIN_KM
+    half = full_km / 2 + 0.5
+    dlat = half / KM_PER_DEG
+    dlon = half / (KM_PER_DEG * math.cos(math.radians(lat)))
+    s0, w0 = lat - dlat, lon - dlon
+    step_lat, step_lon = 2 * dlat / OUTER_TILES, 2 * dlon / OUTER_TILES
+    pad_lat, pad_lon = 0.3 / KM_PER_DEG, 0.3 / (KM_PER_DEG * math.cos(math.radians(lat)))
+    seen, elements = set(), []
+    for ty in range(OUTER_TILES):
+        for tx in range(OUTER_TILES):
+            box = (s0 + ty * step_lat - pad_lat, w0 + tx * step_lon - pad_lon,
+                   s0 + (ty + 1) * step_lat + pad_lat, w0 + (tx + 1) * step_lon + pad_lon)
+            for el in overpass_bbox(f"{doc['id']}-outer{ty}{tx}", box, log)["elements"]:
+                k = (el["type"], el["id"])
+                if k not in seen:
+                    seen.add(k)
+                    elements.append(el)
+    areas, coast, rivers, broken = parse({"elements": elements})
+    n = int(round(full_km * 1000 / OUTER_PX_M))
+    fr = Frame(lat, lon, full_km, n)
+    full = rasterise(fr, areas, coast, rivers, px_m=OUTER_PX_M)
+    m = (n - OUTER_GRID * SUB) // 2
+    g = to_grid(full[m:m + OUTER_GRID * SUB, m:m + OUTER_GRID * SUB], grid=OUTER_GRID)
+    return {"km": OUTER_KM, "size": OUTER_GRID, "water": encode(g)}, broken
+
+
+def write_doc(path, doc):
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(path + ".tmp", path)
+
+
+def add_outer(path, i, total, log, force=False):
+    doc = json.load(open(path, encoding="utf-8"))
+    if doc.get("outer") and not force:
+        return True
+    t1 = time.time()
+    try:
+        doc["outer"], broken = build_outer(doc, log)
+    except Exception as e:  # keep going; report at the end
+        log(f"[{i + 1}/{total}] {doc['id']} outer: FAILED {e}")
+        return False
+    write_doc(path, doc)
+    bits = np.unpackbits(np.frombuffer(base64.b64decode(doc["outer"]["water"]), dtype=np.uint8))
+    log(f"[{i + 1}/{total}] {doc['id']} outer: water {bits.mean():.0%}"
+        f"{f', {broken} broken skipped' if broken else ''} ({time.time() - t1:.1f}s)")
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--index-only", action="store_true", help="rewrite index.json from the map files, fetch nothing")
+    ap.add_argument("--outer", action="store_true", help="only add outer rings to map files that have none")
+    ap.add_argument("--force", action="store_true", help="with --outer: rebuild rings that exist")
+    ap.add_argument("--endpoint", type=int, default=0, help="which Overpass server to ask first (0 or 1)")
     args = ap.parse_args()
+    global PRIMARY
+    PRIMARY = args.endpoint
+    log = lambda s: print(s, flush=True)
+    if args.outer:
+        files = sorted(fn for fn in os.listdir(args.out) if fn.endswith(".json") and fn != "index.json"
+                       and (not args.ids or fn[:-5] in args.ids))
+        t0 = time.time()
+        failed = [fn[:-5] for i, fn in enumerate(files)
+                  if not add_outer(os.path.join(args.out, fn), i, len(files), log, args.force)]
+        print(f"outer done: {len(files) - len(failed)} ok, {len(failed)} failed {failed}, {time.time() - t0:.0f}s", flush=True)
+        return
     cities = json.load(open(os.path.join(HERE, "cities.json"), encoding="utf-8"))
     ids = [c["id"] for c in cities]
     assert len(ids) == len(set(ids)), "duplicate ids in cities.json"
@@ -436,7 +521,6 @@ def main():
     t0 = time.time()
     failed = []
     for i, c in enumerate(todo):
-        log = lambda s: print(s, flush=True)
         try:
             t1 = time.time()
             g, lat, lon, note, stats = build_city(c, log)
@@ -447,8 +531,10 @@ def main():
         doc = {"v": 1, "id": c["id"], "name": c["name"], "country": c["country"], "continent": c["continent"],
                "lat": lat, "lon": lon, "km": KM, "size": GRID, "water": encode(g),
                "attribution": "© OpenStreetMap contributors"}
-        with open(os.path.join(args.out, c["id"] + ".json"), "w", encoding="utf-8") as f:
-            json.dump(doc, f, ensure_ascii=False, separators=(",", ":"))
+        path = os.path.join(args.out, c["id"] + ".json")
+        write_doc(path, doc)
+        if not add_outer(path, i, len(todo), log, force=True):
+            failed.append(c["id"])
         ml = mid_land(g)
         report[c["id"]] = {"water": round(float(g.mean()), 3), "mid_land": round(float(ml), 3),
                            "nudge": note, "flag": bool(ml < FLAG_BELOW), **stats}
