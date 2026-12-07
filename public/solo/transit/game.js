@@ -11,6 +11,7 @@ const MAP_KEY = 'gn.solo.transit.map';      // the last map picked
 const STEP = 1 / 60;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TEST = new URLSearchParams(location.search).has('test');
+const IN_APP = location.hostname === 'appassets.androidplatform.net'; // running inside the Android app
 const ICONS = { line: 'i-line', train: 'i-train', carriage: 'i-car', tunnel: 'i-tunnel', express: 'i-fast', interchange: 'i-xchg' };
 
 const $ = (id) => document.getElementById(id);
@@ -588,12 +589,29 @@ window.addEventListener('keydown', (e) => {
     if (ui.drag || popLine >= 0 || ui.armInterchange) { cancelInteractions(); refreshPalette(true); } else openMenu();
   }
 });
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { lastTs = 0; return; }
+function pauseForBackground() {
   if (mode === 'play' && speed > 0) setSpeed(0);
   finishDrag(true);
   saveBest();
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { lastTs = 0; return; }
+  pauseForBackground();
 });
+// The Android app calls these: Back closes what is open, then pauses into the menu, and only
+// leaves the app from the menu; pause runs when the app goes to the background.
+if (IN_APP) {
+  window.TransitHooks = Object.freeze({
+    back() {
+      if (picker.isOpen) { picker.close(); return true; }
+      if (mode === 'menu') return false;
+      if (ui.drag || popLine >= 0 || ui.armInterchange) { cancelInteractions(); refreshPalette(true); return true; }
+      openMenu();
+      return true;
+    },
+    pause: pauseForBackground,
+  });
+}
 window.addEventListener('pagehide', saveBest);
 
 // ---------- main loop: fixed-step simulation, draw on demand ----------
@@ -687,6 +705,26 @@ const menu = startMenu({
   onResume: resume,
 });
 const picker = mapPicker({ host: menu.extra, onPick: chooseMap });
+
+// On the site: offer the Android app when one has been built (android/transit/build.sh).
+// One request per page load; nothing shows if there is no app to download.
+if (!IN_APP) {
+  fetch('/solo/transit/download/info.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((app) => {
+      if (!app || !app.versionName) return;
+      const a = document.createElement('a');
+      a.className = 'nt-get-app';
+      a.href = '/solo/transit/download/transit-lines.apk';
+      a.setAttribute('download', '');
+      const t = document.createElement('b'), s = document.createElement('span');
+      t.textContent = 'Get the Android app';
+      s.textContent = `Plays offline · v${app.versionName} · ${(app.size / 1048576).toFixed(1)} MB`;
+      a.append(t, s);
+      menu.extra.append(a);
+    })
+    .catch(() => { /* no app on offer */ });
+}
 
 let savedMap = 'random';
 try { savedMap = localStorage.getItem(MAP_KEY) || 'random'; } catch { /* storage may be blocked */ }

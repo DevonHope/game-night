@@ -61,6 +61,28 @@ function readLinks() {
   }
 }
 
+// The Transit Lines Android app: android/transit/build.sh --publish puts transit-lines.apk and
+// info.json in DATA_DIR/downloads (a volume, so it survives image rebuilds and stays out of git).
+const DOWNLOAD_DIR = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'downloads');
+const DOWNLOADS = { 'transit-lines.apk': 'application/vnd.android.package-archive', 'info.json': TYPES['.json'] };
+
+function serveDownload(name, req, res) {
+  const file = path.join(DOWNLOAD_DIR, name);
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return respond(res, 404, 'text/plain', 'Not built yet', 'no-store');
+    const headers = { 'Content-Type': DOWNLOADS[name], 'Content-Length': st.size, 'Cache-Control': 'no-cache', ...SECURITY_HEADERS };
+    if (name.endsWith('.apk')) {
+      let version = '';
+      try { version = JSON.parse(fs.readFileSync(path.join(DOWNLOAD_DIR, 'info.json'), 'utf8')).versionName || ''; } catch { /* no version known */ }
+      const safe = String(version).replace(/[^0-9A-Za-z.-]/g, '');
+      headers['Content-Disposition'] = `attachment; filename="TransitLines${safe ? `-${safe}` : ''}.apk"`;
+    }
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  });
+}
+
 function serveStatic(pathname, res) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return respond(res, 400, 'text/plain', 'Bad path'); }
@@ -191,6 +213,8 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { Location: `/auth/login?next=${encodeURIComponent(p + url.search)}`, 'Cache-Control': 'no-store' });
       return res.end();
     }
+    const dl = p.match(/^\/solo\/transit\/download\/([a-z.-]+)$/);
+    if (dl && DOWNLOADS[dl[1]]) return serveDownload(dl[1], req, res);
     // /ABCD -> join room ABCD
     const m = p.match(/^\/([A-Za-z]{4})\/?$/);
     if (m) {

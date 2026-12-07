@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the game's pastel day and night backgrounds (public/style.css) -->
+    <color name="day_bg">#F6F1E7</color>
+    <color name="night_bg">#1C1F2C</color>
+    <color name="icon_bg">#F6F1E7</color>
+</resources>

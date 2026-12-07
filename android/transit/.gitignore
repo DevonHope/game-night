@@ -1,0 +1,13 @@
+# build output
+/dist/
+/build/
+/app/build/
+/.gradle/
+/.kotlin/
+/local.properties
+# copied from public/ by build.sh on every build
+/app/src/main/assets/
+# signing keys never go in git (build.sh keeps them in ~/.config/game-night/transit-keystore)
+/keystore/
+/keystore.properties
+*.jks

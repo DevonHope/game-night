@@ -116,6 +116,34 @@ smoke test defaults to `ws://localhost:18080`).
 
 Rooms live in memory. A restart closes open rooms; players see "server restarting" and can rejoin new rooms.
 
+## Transit Lines Android app
+
+`android/transit/` wraps Transit Lines in a small Android app (Android 8+) that plays entirely
+offline. The app asks for no permissions, not even internet access. It shows the same web game,
+copied into the APK with all 215 city maps and served from WebView's private asset domain. When
+the page sees it is running in the app, it hides what needs the server: the arrow back to the
+site, community maps and the map editor. The phone's Back button closes the map list or pauses
+into the menu, and from the menu it leaves the app. Leaving the app pauses the game. Day/night,
+best scores and the chosen map are kept on the phone.
+
+```bash
+android/transit/build.sh                          # lint, unit tests, signed dist/TransitLines-<version>.apk
+android/transit/build.sh --publish data/downloads # also offer it on the site
+```
+
+The build runs in Docker, so no JDK or Android SDK is needed. Once a build is published, signed-in
+players see "Get the Android app" in Transit's menu. The site serves it from
+`DATA_DIR/downloads/` (`transit-lines.apk` + `info.json`), behind sign-in, and nothing about it
+goes in the image or in git.
+
+- **Signing key:** the first build makes one in `~/.config/game-night/transit-keystore`
+  (set `TRANSIT_KEY_DIR` to keep it elsewhere). Back it up. Android only installs an update
+  signed with the same key, so if the key is lost, players must uninstall the app (and lose
+  their scores) before they can install a new one.
+- **New release:** raise `versionCode` (and `versionName`) in `android/transit/app/build.gradle.kts`,
+  then build and publish. The app ships the game files as they were at build time, so rebuild
+  it after changing the game.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) to report a vulnerability privately.
