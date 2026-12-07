@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No permissions at all, INTERNET included: the game and its 215 city maps ship inside the APK. -->
+<!-- Every game and its data ship inside the APK. The pages never reach the internet (the app
+     refuses any request outside its own files). INTERNET is only for hosting: Android needs it
+     for any socket, including the one other phones on the same hotspot or Wi-Fi join. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- keep a hosted room alive while the host steps out, with a notification saying so -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -11,10 +19,14 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.TransitLines">
+        android:theme="@style/Theme.GameNight">
+
+        <!-- No calls home from WebView itself either. -->
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
 
         <!-- configChanges: turning the phone or the keyboard just resizes the page, so a game
-             in progress is never restarted. -->
+             or a hosted room is never restarted. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -26,5 +38,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".HostService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hosts a multiplayer game for phones on the same local network" />
+        </service>
     </application>
 </manifest>

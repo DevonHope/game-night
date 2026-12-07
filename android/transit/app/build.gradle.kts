@@ -21,8 +21,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Raise both for every release: Android only installs an update with a higher versionCode.
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
     }
 
     signingConfigs {
@@ -54,7 +54,8 @@ android {
         abortOnError = true
         warningsAsErrors = false
         checkReleaseBuilds = true
-        // The game is a web page bundled in the APK; these lint checks are about remote content.
+        checkDependencies = true // also lint :lan, which must only use APIs Android 8 has
+        // The games are web pages bundled in the APK; this check is about remote content.
         disable += setOf("SetJavaScriptEnabled")
     }
     androidResources {
@@ -67,6 +68,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation(project(":lan"))
 
     testImplementation("junit:junit:4.13.2")
 }

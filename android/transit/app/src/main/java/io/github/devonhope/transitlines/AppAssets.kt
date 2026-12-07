@@ -1,46 +1,37 @@
 package io.github.devonhope.transitlines
 
+import io.github.devonhope.transitlines.lan.Files
+
 /**
- * The game is the same web page as on the site, copied into the APK's assets under www/ by
- * build.sh and served from WebView's reserved asset domain, so its absolute paths
- * (/theme.js, /solo/transit/...) work unchanged and nothing ever leaves the phone.
+ * The games are the website's own pages, copied into the APK's assets under www/ by build.sh
+ * and served from WebView's reserved asset domain, so their absolute paths (/theme.js,
+ * /solo/transit/...) work unchanged and nothing goes to the internet.
  */
 object AppAssets {
     const val HOST = "appassets.androidplatform.net"
     const val ORIGIN = "https://$HOST"
-    const val START_URL = "$ORIGIN/solo/transit/"
+    const val START_URL = "$ORIGIN/"
     private const val ROOT = "www/"
 
     /** Same policy as the site, minus the network: everything comes from the app itself. */
     const val CSP = "default-src 'self'; img-src 'self' data:; connect-src 'self'; style-src 'self'; " +
         "script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
-    private val TYPES = mapOf(
-        "html" to "text/html",
-        "js" to "text/javascript",
-        "css" to "text/css",
-        "json" to "application/json",
-        "svg" to "image/svg+xml",
-        "png" to "image/png",
-    )
+    // What the pages ask the website's server, answered from files build.sh writes.
+    private val API = mapOf("api/games" to "api/games.json", "api/me" to "api/me.json")
 
-    /**
-     * Asset file for a request path relative to the domain root ("solo/transit/" or
-     * "solo/transit/game.js"), or null for anything that is not a plain file of ours.
-     */
+    /** Asset file for a request path ("solo/transit/", "api/games"), or null if it isn't one of ours. */
     fun assetFor(path: String): String? {
-        var p = path.trimStart('/')
-        if (p.isEmpty() || p.endsWith("/")) p += "index.html"
-        val parts = p.split('/')
-        if (parts.any { it.isEmpty() || it == "." || it == ".." || it.startsWith(".") || '\\' in it }) return null
-        if (mimeType(p) == null) return null
-        return ROOT + p
+        val p = path.trimStart('/')
+        API[p]?.let { return ROOT + it }
+        return Files.clean(p)?.let { ROOT + it }
     }
 
-    fun mimeType(name: String): String? = TYPES[name.substringAfterLast('.', "").lowercase()]
-
-    /** Text types are UTF-8; images have no encoding. */
-    fun encodingFor(mime: String): String? = if (mime.startsWith("image/png")) null else "utf-8"
+    /** Content-Type split the way WebView wants it: MIME type, and encoding for text. */
+    fun mimeAndEncoding(asset: String): Pair<String, String?>? {
+        val type = Files.type(asset) ?: return null
+        return type.substringBefore(';').trim() to (if ("charset=" in type) "utf-8" else null)
+    }
 
     fun isOurs(scheme: String?, host: String?): Boolean = scheme == "https" && host == HOST
 }

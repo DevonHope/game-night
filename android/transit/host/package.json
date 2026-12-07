@@ -1,0 +1,9 @@
+{
+  "name": "game-night-app-host",
+  "private": true,
+  "description": "Builds the room engine the Android app hosts games with (see build.mjs).",
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "0.24.2"
+  }
+}

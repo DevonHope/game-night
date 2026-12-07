@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Transit Lines</string>
+    <string name="app_name">Game Night</string>
+    <string name="hosting_channel">Hosting a game</string>
+    <string name="hosting_title">Hosting a game</string>
+    <string name="hosting_text">Keep Game Night open so everyone nearby can keep playing.</string>
 </resources>
