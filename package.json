@@ -11,6 +11,6 @@
   "engines": { "node": ">=20" },
   "dependencies": {
     "qrcode": "^1.5.4",
-    "ws": "^8.18.0"
+    "ws": "^8.23.2"
   }
 }
