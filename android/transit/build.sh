@@ -28,11 +28,11 @@ ASSETS=app/src/main/assets/www
 mkdir -p "$GRADLE_CACHE" "$NPM_CACHE" dist "$KEY_DIR"
 chmod 700 "$KEY_DIR"
 
-# ---- the website's pages, as the site serves them (minus the map editor: it needs the server)
+# ---- the website's pages, as the site serves them (minus the map editor and the TV page: they need the server)
 rm -rf "$ASSETS"
 mkdir -p "$ASSETS"
 cp -r "$REPO/public/." "$ASSETS/"
-rm -rf "$ASSETS/solo/transit/editor"
+rm -rf "$ASSETS/solo/transit/editor" "$ASSETS"/tv*
 
 # ---- the room engine for hosting, and the game lists (host/build.mjs)
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/npm \

@@ -51,6 +51,7 @@ class SmallPartsTest {
         assertNull(Files.clean("thing.exe"))
         assertEquals("application/json; charset=utf-8", Files.type("oslo.JSON"))
         assertTrue(Files.forGuests("play.js"))
+        assertTrue(Files.forGuests("stage.js"))
         assertTrue(Files.forGuests("quartets/ui.js"))
         assertFalse(Files.forGuests("quartets/x/ui.js"))
         assertFalse(Files.forGuests("solo/transit/index.html"))

@@ -125,6 +125,13 @@ async function play(gameId, nPlayers, { board = 'custom', host = websiteHost, gu
   assert.equal(admin.state.state, 'lobby');
   admin.send({ t: 'start' });
 
+  // a TV sees the same shared state as the players, and nothing else
+  const tv = host === websiteHost ? new Client('TV') : null;
+  if (tv) {
+    await tv.open();
+    tv.send({ t: 'tv', code });
+  }
+
   const acted = new Map();
   const seen = new Set();
   let wordCounter = 0;
@@ -184,9 +191,105 @@ async function play(gameId, nPlayers, { board = 'custom', host = websiteHost, gu
       }
     }
   }
+  if (tv) {
+    for (let i = 0; i < 100 && tv.state?.state !== 'final'; i++) await sleep(10);
+    const shots = tv.inbox.filter((m) => m.t === 'state');
+    assert.equal(tv.state.state, 'final', 'the TV follows the game to the end');
+    for (const m of shots) {
+      assert.ok(!('view' in m) && !('me' in m), 'no private view on the TV');
+      const same = admin.inbox.find((x) => x.t === 'state' && x.seq === m.seq);
+      if (same) assert.deepEqual(m.stage, same.stage);
+      if (m.stage.type === 'board') assert.ok(m.stage.cards.every((c) => c.revealed || c.kind === null), 'the key stays off the TV');
+      if (m.stage.type === 'dice' && !m.stage.reveal) assert.ok(m.stage.players.every((p) => typeof p.dice === 'number'), 'dice stay off the TV');
+    }
+    tv.close();
+  }
   const fv = admin.state.view;
   console.log(`✓ ${gameId} with ${nPlayers}: ${fv.banner || admin.state.scores[0].name}  [${[...seen].sort().join(' ')}]`);
   for (const c of players) c.close();
+}
+
+// TVs: pairing by code, watching without a seat, and what they may not do.
+async function tvs() {
+  const admin = await websiteHost();
+  admin.send({ t: 'create', game: 'dotsboxes', name: 'Ann' });
+  const { code } = await admin.waitMsg('joined');
+  const tv = await websiteGuest('TV');
+  tv.send({ t: 'tv' });
+  const { code: pair } = await tv.waitMsg('tvWait');
+  assert.match(pair, /^[A-Z]{6}$/);
+
+  const stranger = await websiteGuest('stranger');
+  stranger.send({ t: 'linkTv', code: pair });
+  admin.send({ t: 'linkTv', code: 'BADBAD' });
+  assert.match((await admin.waitMsg('error')).msg, /No TV is showing that code/);
+  assert.equal(tv.state, null, 'only a player in a room can link a TV');
+  admin.send({ t: 'linkTv', code: ` ${pair.toLowerCase()} ` });
+  await admin.waitMsg('tvLinked');
+  await sleep(60);
+  assert.equal(tv.state.code, code);
+  assert.equal(tv.state.players.length, 1, 'a TV is not a player');
+  assert.equal(admin.state.tvs, 1);
+  admin.errors.length = 0;
+  admin.inbox.length = 0;
+  admin.send({ t: 'linkTv', code: pair });
+  assert.match((await admin.waitMsg('error')).msg, /No TV/, 'a code works once');
+
+  const guest = await websiteGuest('guest');
+  guest.send({ t: 'join', code, name: 'Bea' });
+  await guest.waitMsg('joined');
+  for (const m of [{ t: 'start' }, { t: 'input', value: { edge: 'h-0-0' } }, { t: 'kick', pid: 'p2' }, { t: 'linkTv', code: pair }]) tv.send(m);
+  guest.send({ t: 'tvOff' });
+  await sleep(700);
+  assert.equal(admin.state.state, 'lobby', 'a TV cannot start the game');
+  assert.equal(admin.state.players.length, 2);
+  assert.equal(admin.state.tvs, 1, 'only whoever runs the game takes it off the TV');
+  admin.send({ t: 'tvOff' });
+  await tv.waitMsg('tvGone');
+  await sleep(60);
+  assert.equal(admin.state.tvs, 0);
+
+  const wrong = await websiteGuest('TV2');
+  wrong.send({ t: 'tv', code: 'ZZZZ' });
+  assert.match((await wrong.waitMsg('tvWait')).msg, /no room with code ZZZZ/);
+
+  // a TV doesn't keep an empty room open, and is told when its room closes
+  const { Room } = require('../lib/room');
+  const GAMES = require('../games');
+  const sent = [];
+  const fakeTv = { readyState: 1, send: (t) => sent.push(JSON.parse(t)) };
+  const room = new Room('TEST', GAMES.punchline, GAMES, { name: 'Admin' });
+  assert.equal(room.watch(fakeTv), null);
+  assert.ok(room.isEmpty());
+  for (let i = 0; i < 7; i++) room.watch({ readyState: 1, send() {} });
+  assert.match(room.watch({ readyState: 1, send() {} }), /as many TVs/);
+  room.close('Closed.');
+  assert.deepEqual(sent.pop(), { t: 'tvGone', msg: 'Closed.' });
+  assert.equal(fakeTv.watching, null);
+
+  const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
+  for (const p of ['/tv', '/tv/', `/tv/${code}`]) assert.match(await (await fetch(HTTP + p)).text(), /src="\/tv\.js"/, p);
+  for (const c of [admin, tv, stranger, guest, wrong]) c.close();
+  console.log('✓ TVs: pairing code works once and only for players, no seat, no actions, host can take it off, room limit');
+}
+
+// TV browsers are years old: the TV page and what it imports must not use newer syntax.
+function tvSyntax() {
+  const fs = require('fs');
+  const path = require('path');
+  const PUBLIC = path.join(__dirname, '..', 'public');
+  const seen = new Set();
+  (function check(file) {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const src = fs.readFileSync(path.join(PUBLIC, file), 'utf8');
+    const code = src.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const found = code.match(/\?\.(?=[a-zA-Z_[(])|\?\?|\|\|=|&&=|\.(?:at|flat|flatMap|replaceAll|replaceChildren)\(|Object\.fromEntries/);
+    assert.ok(!found, `${file}: "${found}" does not run on older TVs`);
+    for (const [, dep] of src.matchAll(/^import .* from '(\/[^']+)'/gm)) check(dep);
+  })('/tv.js');
+  assert.ok(seen.size >= 5);
+  console.log(`✓ TV page syntax: ${seen.size} files run on older TV browsers`);
 }
 
 function sprintRules() {
@@ -394,6 +497,8 @@ if (require.main === module) (async () => {
   await heistRules();
   await guestCannotCreate();
   await themePrefs();
+  tvSyntax();
+  await tvs();
   await play('punchline', 3);
   await play('fakeout', 2);
   await play('fakeout', 5);

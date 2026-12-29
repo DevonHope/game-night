@@ -459,6 +459,15 @@ button.tile:active { transform: translateY(2px); box-shadow: none; }
 .i-moon { width: .95em; height: .95em; border-radius: 50%; display: block; box-shadow: inset .32em -.16em 0 0 currentColor; transform: rotate(-20deg); }
 .i-sun { width: .5em; height: .5em; border-radius: 50%; display: block; background: currentColor; outline: .12em dotted currentColor; outline-offset: .14em; }
 .btn.small + .theme-btn, .topbar .theme-btn { width: 2.1rem; height: 2.1rem; }
+.tv-btn {
+  appearance: none; flex: none; width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 50%; cursor: pointer;
+  display: inline-grid; place-items: center; font-size: .95rem; border: 2px solid var(--line); background: var(--panel-2); touch-action: manipulation;
+}
+.tv-btn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 30%, var(--panel-2)); }
+.tv-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tv-box { display: grid; gap: .5rem; margin: .8rem 0 0; padding: 1rem; text-align: center; background: var(--panel-2); border: 2px solid var(--accent); border-radius: var(--radius); }
+.tv-box > * { margin: 0; }
+.tv-box .btn.small { justify-self: center; }
 .theme-btn.corner { position: fixed; z-index: 10; top: calc(.8rem + env(safe-area-inset-top)); right: max(.8rem, env(safe-area-inset-right)); }
 body.home .list-top { padding-right: 3rem; }
 

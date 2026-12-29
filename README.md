@@ -87,19 +87,28 @@ git ignores.
 - **`lib/room.js`**: room codes, players, the admin (the creator; if they drop off, the next connected player gets the controls), timers, scores, and broadcast.
 - **`games/<id>.js`**: one module per game. It exports `{ id, name, emoji, accent, tagline, howTo, minPlayers, maxPlayers, create(room) }`. The game object implements:
   - `start()`, `input(player, value)` (returns an error string or null), `advance()` (the admin's skip/next button), `onChange()`
-  - `stage()`: what everyone may see
+  - `stage()`: what everyone may see, including anyone looking at the TV
   - `playerView(player)`: that player's private screen
   - optionally `finalFor(player)`
   
   Hidden information (the Word Heist key) only ever goes into `playerView` for the people allowed to see it.
 - **`public/play.js`**: renders `stage` + `view` for any screen size.
+- **On a TV:** `/tv` is a big shared screen for a room (`public/tv.js`, `lib/tv.js`).
+  - It gets `stage()` and the scores, never a `playerView`. A TV can't act, takes no seat and doesn't keep an empty room open.
+  - Open `/tv` in the TV's browser. It shows a QR code (`/play.html?tv=<code>`): a player in a room scans it, or types the code under 📺 in the room, and the game moves to the TV. `/tv/ABCD` goes straight to a room.
+  - TV browsers are often years old, so `tv.js` and everything it imports use 2018 syntax (the smoke test checks), and `tv.css` has fallbacks for newer CSS. When a screen has too much on it, `tv.js` shrinks it to fit.
+  - **Chromecast:** the TV loads the page itself, so the phone that casts keeps its own private screen. Works from Chrome on Android and computers; Google offers no casting from iPhone browsers. To turn it on:
+    1. Get a developer account at <https://cast.google.com/publish> (one-time $5).
+    2. Add a **Custom Receiver** with the address `<PUBLIC_URL>/tv/cast`.
+    3. Put its application ID in `.env` as `CAST_APP_ID` and recreate the container.
+    4. Until the receiver is published it only works on Chromecasts whose serial number you register there.
 - **Day and night:** every page is pastel, by day (cream) or by night (deep slate), with a 🌙/☀️ switch on the home page, each game's top bar, the solo start menu and the room screen.
   - The colours are variables in `public/style.css`: `:root` holds day, `html.night` holds night. Pages use the variables, never fixed colours. `--accent` is each game's pastel, and `--accent-ink` is the same hue dark or light enough for text.
   - `public/theme.js` (a plain script at the top of every page's `<head>`, so there's no flash) remembers the choice **per game**. `<html data-theme-key>` names the game: `home`, `solo.<id>` or `room.<id>`; the room page switches key once it knows the game.
   - Every browser keeps the choice in localStorage (`gn.<key>.theme`). For signed-in players it is also saved to their account through `GET /api/prefs` and `PUT /api/prefs/theme` (same-origin JSON, real game ids only), so it follows them to other devices. The server keeps it in `data/prefs.json`, keyed by the sign-in subject. Guests in a room have no account, so their choice stays in their browser.
   - A page that draws on a canvas (Transit Lines, Snake) keeps a day and a night palette and repaints on `GNTheme.onChange`.
 - **Going back:** every way back is the same large arrow and never a word: `<a class="back-btn" aria-label="Back to …"><span class="i-back"></span></a>` (styles in `public/style.css`; the label is for screen readers).
-- **Adding a game:** write the module, add it to `games/index.js`, and add view types to `play.js` if it needs new ones.
+- **Adding a game:** write the module, add it to `games/index.js`, and add view types to `play.js` if it needs new ones, and stage types to `tv.js`.
 - **Adding a solo game:** put a self-contained page in `public/solo/<id>/index.html` (no inline scripts or styles; the CSP forbids them) and add its card to `games/solo.js`. A card only shows once the page exists. Give the page `<html data-theme-key="solo.<id>">` and `<script src="/theme.js"></script>` before its stylesheets, and colour it with the site's variables.
 - **Linking a game hosted elsewhere:** add `{ "name", "url", "emoji", "description", "players" }` to `config/links.json`. It is read on each request, so no restart is needed.
 

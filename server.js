@@ -10,6 +10,7 @@ const auth = require('./lib/auth');
 const { soloList } = require('./games/solo');
 const communityMaps = require('./lib/maps');
 const prefs = require('./lib/prefs');
+const tv = require('./lib/tv');
 
 const PORT = Number(process.env.PORT) || 8080;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -17,6 +18,10 @@ const LINKS_FILE = process.env.LINKS_FILE || path.join(__dirname, 'config', 'lin
 const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 100;
 const EMPTY_ROOM_MS = 15 * 60 * 1000; // nobody connected
 const IDLE_ROOM_MS = 3 * 60 * 60 * 1000; // connected but nobody doing anything
+
+// Google Cast application ID (cast.google.com/publish), to offer "Cast to TV" in rooms.
+const CAST_APP_ID = /^[0-9A-F]{8}$/i.test(process.env.CAST_APP_ID || '') ? process.env.CAST_APP_ID.toUpperCase() : null;
+if (process.env.CAST_APP_ID && !CAST_APP_ID) console.error('CAST_APP_ID ignored: it should be 8 letters and digits (0-9, A-F).');
 
 const rooms = new Map();
 
@@ -38,8 +43,15 @@ const SECURITY_HEADERS = {
     "default-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; style-src 'self'; script-src 'self'; frame-ancestors 'self'",
 };
 
-function respond(res, status, type, body, cache = 'no-cache') {
-  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache, ...SECURITY_HEADERS });
+// Google's Cast scripts only come from gstatic.com, so with casting on, the two pages that use
+// them may load it: the room page (starts a cast) and the page a Chromecast opens.
+const CAST_CSP = CAST_APP_ID ? {
+  '/play.html': "default-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; style-src 'self'; script-src 'self' https://www.gstatic.com; frame-ancestors 'self'",
+  '/tv-cast.html': "default-src 'self'; img-src 'self' data: https://www.gstatic.com; connect-src 'self' ws: wss: https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://www.gstatic.com; font-src 'self' https://www.gstatic.com https://fonts.gstatic.com; script-src 'self' https://www.gstatic.com; frame-ancestors 'self'",
+} : {};
+
+function respond(res, status, type, body, cache = 'no-cache', csp) {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': cache, ...SECURITY_HEADERS, ...(csp && { 'Content-Security-Policy': csp }) });
   res.end(body);
 }
 
@@ -95,7 +107,7 @@ function serveStatic(pathname, res) {
       return res.end();
     }
     if (err) return respond(res, 404, 'text/plain', 'Not found');
-    respond(res, 200, TYPES[path.extname(file)] || 'application/octet-stream', data);
+    respond(res, 200, TYPES[path.extname(file)] || 'application/octet-stream', data, undefined, CAST_CSP[pathname]);
   });
 }
 
@@ -221,6 +233,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { Location: `/play.html?code=${m[1].toUpperCase()}` });
       return res.end();
     }
+    // The TV page: /tv waits for a player to link it, /tv/ABCD shows room ABCD. A Chromecast
+    // opens /tv/cast (the receiver address registered with Google).
+    if (CAST_APP_ID && p === '/tv/cast') return serveStatic('/tv-cast.html', res);
+    if (/^\/tv(\/([A-Za-z]{4})?)?$/.test(p)) return serveStatic('/tv.html', res);
     serveStatic(p, res);
   } catch (err) {
     console.error(err);
@@ -229,6 +245,16 @@ const server = http.createServer(async (req, res) => {
 });
 
 function handle(ws, msg) {
+  if (msg.t === 'tv') {
+    if (ws.ctx) ws.ctx.room.detach(ws);
+    return tv.connect(ws, msg.code, rooms);
+  }
+  if (msg.t === 'linkTv') {
+    if (!ws.ctx) return;
+    const error = tv.link(ws.ctx.room, msg.code);
+    return send(ws, error ? { t: 'error', msg: error } : { t: 'tvLinked' });
+  }
+  if (msg.t === 'create' || msg.t === 'join') tv.leave(ws); // a player now, not a TV
   if (msg.t === 'create') {
     // Starting a room needs a sign-in; the creator becomes its admin.
     if (!ws.user) return send(ws, { t: 'error', fatal: true, reason: 'auth', msg: 'Sign in to start a game.' });
@@ -242,7 +268,7 @@ function handle(ws, msg) {
     room.adminPid = result.player.pid;
     rooms.set(room.code, room);
     console.log(`room ${room.code} opened for ${def.id} by ${ws.user.sub}`);
-    send(ws, { t: 'joined', code: room.code, token: result.player.token, name: result.player.name });
+    send(ws, { t: 'joined', code: room.code, token: result.player.token, name: result.player.name, castAppId: CAST_APP_ID });
     return;
   }
   if (msg.t === 'join') {
@@ -252,7 +278,7 @@ function handle(ws, msg) {
     if (ws.ctx) ws.ctx.room.detach(ws);
     const result = room.join(ws, msg.name, typeof msg.token === 'string' ? msg.token : null);
     if (result.error) return send(ws, { t: 'joinError', msg: result.error });
-    send(ws, { t: 'joined', code, token: result.player.token, name: result.player.name });
+    send(ws, { t: 'joined', code, token: result.player.token, name: result.player.name, castAppId: CAST_APP_ID });
     return;
   }
   if (ws.ctx) ws.ctx.room.handle(ws, msg);
@@ -310,7 +336,10 @@ wss.on('connection', (ws, req) => {
       send(ws, { t: 'error', msg: 'Something went wrong on the server.' });
     }
   });
-  ws.on('close', () => { if (ws.ctx) ws.ctx.room.detach(ws); });
+  ws.on('close', () => {
+    tv.leave(ws);
+    if (ws.ctx) ws.ctx.room.detach(ws);
+  });
 });
 
 // Heartbeat for the WebSockets (also keeps the reverse proxy from timing them out)

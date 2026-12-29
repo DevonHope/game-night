@@ -1,5 +1,6 @@
 import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL, IN_APP } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
+import { STAGE, progressChips, scoreboard, die, diceReveal, dotsBoard } from '/stage.js';
 import { board as wsBoard, keyboard as wsKeyboard, racerCard, bindKeys, typeKey } from '/wordsprint/ui.js';
 import { grid as qtGrid, foundRow, mistakes as qtMistakes, racerCard as qtRacer, toggle as qtToggle, keepOrder, shuffled } from '/quartets/ui.js';
 
@@ -25,6 +26,12 @@ let bidPick = { key: '', qty: 1, face: 2 }; // Liar's Dice: the bid being put to
 const ws = { key: '', typed: '', shake: 0, sent: -1 }; // Word Sprint: the guess being typed
 const qt = { key: '', order: [], sel: new Set(), shake: 0, seen: 0, sent: false }; // Quartets: tile order and the pick
 const drafts = {};
+let tvPanel = false; // the "show on a TV" box is open
+// A TV's QR code opened this page with ?tv=<code>: link the TV once this phone is in a room.
+// Kept for this tab, so it survives signing in or picking a game to start.
+const TV_KEY = 'gn.tv';
+if (params.get('tv')) sessionStorage.setItem(TV_KEY, params.get('tv'));
+const waitingTv = () => sessionStorage.getItem(TV_KEY);
 
 const conn = connect({
   onOpen() {
@@ -45,6 +52,16 @@ const conn = connect({
       localStorage.setItem('gn.name', m.name);
       history.replaceState(null, '', `/play.html?code=${m.code}`);
       pending = null;
+      if (waitingTv()) {
+        conn.send({ t: 'linkTv', code: waitingTv() });
+        sessionStorage.removeItem(TV_KEY);
+      }
+      caster.setup(m.castAppId);
+      caster.show(m.code);
+    } else if (m.t === 'tvLinked') {
+      tvPanel = false;
+      toast('Your game is on the TV');
+      rerender();
     } else if (m.t === 'joinError') {
       const auto = pending?.auto;
       pending = null;
@@ -180,6 +197,7 @@ function showCodeForm(error) {
   const name = nameInput();
   shell(
     h('h1', null, 'Join a game'),
+    waitingTv() && h('p', { class: 'muted center' }, '📺 Join or start a room, and it will show on the TV.'),
     error && h('p', { class: 'error' }, error),
     h('form', { class: 'entry-form', onsubmit: (e) => { e.preventDefault(); localStorage.setItem('gn.name', name.value.trim()); request({ t: 'join', code: code.value, name: name.value }); } },
       h('label', null, 'Room code', code),
@@ -220,13 +238,6 @@ function appInviteBox(code) {
     h('p', { class: 'muted small' }, `Or open ${bare(urls[0])} in their browser and enter code `, h('b', { class: 'code' }, code)),
     urls.length > 1 && h('p', { class: 'muted small' }, `On another network? Try ${urls.slice(1).map(bare).join(' or ')}`),
   );
-}
-
-function progressChips(progress) {
-  if (!progress?.length) return null;
-  return h('div', { class: 'chips' }, progress.map((p) => h('span', {
-    class: `chip${p.done ? ' done' : ''}${p.connected === false ? ' away' : ''}`, style: { '--c': p.color },
-  }, p.done ? '✓ ' : '', p.name, p.quota != null ? ` ${p.count}/${p.quota}` : '')));
 }
 
 function inviteBox(code) {
@@ -273,55 +284,6 @@ function textForm(v) {
     }),
     h('span', { class: 'counter' }, `${draft.length}/${v.max}`),
     h('button', { class: 'btn primary big', type: 'submit' }, v.submit || 'Send'));
-}
-
-// The shared part of the game that everyone sees.
-const STAGE = {
-  prompt: (s) => [
-    h('p', { class: 'kicker' }, s.kicker),
-    h('h2', { class: 'prompt' }, s.title),
-    h('p', { class: 'muted' }, s.hint),
-    progressChips(s.progress),
-  ],
-  options: (s) => [
-    h('p', { class: 'kicker' }, s.kicker),
-    h('h2', { class: 'prompt' }, s.title),
-    h('ol', { class: 'option-list' }, s.options.map((o) => h('li', null, o.label))),
-    progressChips(s.progress),
-  ],
-  answers: (s) => [
-    h('p', { class: 'kicker' }, s.kicker),
-    h('h2', { class: 'prompt' }, s.title),
-    h('div', { class: 'answer-rows' }, s.rows.map((r) => h('div', { class: 'answer-row' },
-      h('h3', null, r.label),
-      r.cells.length
-        ? h('div', { class: 'answer-cells' }, r.cells.map((c) => h('span', {
-          class: `answer-cell${c.valid ? '' : ' invalid'}${c.points === 100 ? ' unique' : ''}`, style: { '--c': c.color },
-        }, h('b', null, c.text), h('span', { class: 'who' }, c.name), h('i', null, c.points ? `+${c.points}` : '✗'))))
-        : h('p', { class: 'muted small' }, 'No answers')))),
-  ],
-  reveal: (s) => [
-    h('p', { class: 'kicker' }, s.kicker),
-    h('h2', { class: 'prompt' }, s.title),
-    s.items.length
-      ? h('div', { class: 'reveal-list' }, s.items.map((it, i) => h('div', {
-        class: `reveal-item${it.highlight ? ' highlight' : ''}`, style: { animationDelay: `${i * 0.35}s` },
-      },
-        h('div', { class: 'reveal-main' },
-          h('p', { class: 'reveal-label' }, it.label),
-          it.by && h('p', { class: 'reveal-by' }, it.by),
-          it.voters.length ? h('p', { class: 'voters' }, `${it.votersLabel || 'votes'}: ${it.voters.join(', ')}`) : null),
-        h('div', { class: 'reveal-side' },
-          it.points != null && h('p', { class: 'points' }, `+${it.points}`),
-          it.note && h('p', { class: 'note' }, it.note)),
-      )))
-      : h('p', { class: 'muted' }, s.empty || 'Nothing to show.'),
-  ],
-};
-
-function scoreboard(scores) {
-  return h('ol', { class: 'scoreboard' }, scores.map((s) => h('li', { style: { '--c': s.color } },
-    h('span', { class: 'rank' }, `#${s.rank}`), h('span', { class: 'who' }, s.name), h('span', { class: 'pts' }, s.score))));
 }
 
 const VIEWS = {
@@ -392,7 +354,7 @@ const VIEWS = {
         ? h('h1', { class: `wait-title${v.team ? ` t-${v.team}-text` : ''}` }, v.won ? 'Your crew won! 🎉' : v.banner)
         : h('h1', { class: 'wait-title' }, v.rank === 1 ? 'You won! 🎉' : `You came #${v.rank} of ${v.count}`),
       v.reason && h('p', null, v.reason),
-      v.cards ? renderBoard(v.cards) : v.dots ? [dotsBoard(v.dots, false), scoreboard(m.scores)] : scoreboard(m.scores),
+      v.cards ? renderBoard(v.cards) : v.dots ? [dotsBoard(v.dots), scoreboard(m.scores)] : scoreboard(m.scores),
       ctl
         ? h('div', { class: 'row' },
           h('button', { class: 'back-btn', 'aria-label': 'Back to the lobby', title: 'Back to the lobby', onclick: () => conn.send({ t: 'lobby' }) }, h('span', { class: 'i-back' })),
@@ -564,7 +526,7 @@ const VIEWS = {
     return [
       h('div', { class: 'chips' }, s.tally.map((t) => h('span', { class: `chip${t.turn ? ' done' : ''}`, style: { '--c': t.color } }, `${t.name} · ${t.boxes}`))),
       h('p', { class: `turn-status${v.myTurn ? ' mine' : ''}` }, v.myTurn ? 'Your turn: tap a gap between two dots' : `${s.turnName}'s turn`),
-      dotsBoard(s, v.myTurn),
+      dotsBoard(s, v.myTurn && ((edge) => input({ edge }))),
     ];
   },
 
@@ -696,44 +658,6 @@ function saveDraft(form, v) {
   draftTimer = setTimeout(() => input({ draft: true, values }), 600);
 }
 
-const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-function die(face, hit) {
-  return h('span', { class: `die${hit ? ' hit' : ''}`, role: 'img', 'aria-label': String(face) },
-    Array.from({ length: 9 }, (_, i) => h('span', { class: PIPS[face].includes(i) ? 'pip on' : 'pip' })));
-}
-
-function diceReveal(r) {
-  return h('div', { class: 'dice-reveal' },
-    h('p', null, `${r.caller} called ${r.bidder}'s bid: at least ${r.qty} × ${r.face}`),
-    h('p', { class: 'result' }, `There were ${r.matched}. ${r.bidTrue ? 'The bid was true!' : 'It was a bluff!'}`),
-    h('p', { class: 'muted' }, `${r.loser} loses a die${r.eliminated ? ' and is out' : ''}.`),
-    h('div', { class: 'all-dice' }, r.shown.map((sh) => h('div', { class: 'shown' }, h('b', null, sh.name),
-      h('div', { class: 'dice-row small' }, sh.dice.map((d) => die(d, d === r.face || d === 1)))))));
-}
-
-function dotsBoard(s, interactive) {
-  const n = s.n;
-  const cells = [];
-  for (let r = 0; r <= 2 * n; r++) {
-    for (let c = 0; c <= 2 * n; c++) {
-      if (r % 2 === 0 && c % 2 === 0) { cells.push(h('span', { class: 'dot' })); continue; }
-      if (r % 2 === 1 && c % 2 === 1) {
-        const b = s.boxes[(r - 1) / 2][(c - 1) / 2];
-        cells.push(h('span', { class: `box${b ? ' taken' : ''}`, style: b ? { '--c': b.color } : null }, b ? b.initial : ''));
-        continue;
-      }
-      const id = r % 2 === 0 ? `h-${r / 2}-${(c - 1) / 2}` : `v-${(r - 1) / 2}-${c / 2}`;
-      const color = r % 2 === 0 ? s.h[r / 2][(c - 1) / 2] : s.v[(r - 1) / 2][c / 2];
-      const cls = `edge ${r % 2 === 0 ? 'eh' : 'ev'}${color ? ' taken' : ''}${id === s.last ? ' last' : ''}`;
-      cells.push(!color && interactive
-        ? h('button', { class: `${cls} free`, 'aria-label': 'Draw line', onclick: () => input({ edge: id }) })
-        : h('span', { class: cls, style: color ? { '--c': color } : null }));
-    }
-  }
-  const tracks = `repeat(${n}, var(--dot) 1fr) var(--dot)`;
-  return h('div', { class: 'dots-board', style: { gridTemplateColumns: tracks, gridTemplateRows: tracks } }, cells);
-}
-
 function confirmGuess() {
   if (selected < 0) return;
   input({ action: 'guess', index: selected });
@@ -773,6 +697,67 @@ function adminBar(m) {
     h('button', { class: 'btn small ghost', onclick: () => { if (confirm('End this game and go back to the lobby?')) conn.send({ t: 'lobby' }); } }, 'End game'));
 }
 
+// ---------- on a TV ----------
+
+// Casting to a Chromecast from Chrome. The TV opens its own page (/tv/cast) and all this phone
+// tells it is the room code, so nothing on this screen shows up there.
+const CAST_NAMESPACE = 'urn:x-cast:gamenight'; // same in tv.js
+const caster = {
+  ready: false,
+  room: null,
+  setup(appId) {
+    if (!appId || this.started) return;
+    this.started = true;
+    window.__onGCastApiAvailable = (available) => {
+      if (!available) return; // no Cast in this browser (every browser on an iPhone)
+      const context = cast.framework.CastContext.getInstance();
+      context.setOptions({ receiverApplicationId: appId, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+      const { SESSION_STARTED, SESSION_RESUMED } = cast.framework.SessionState;
+      context.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, (e) => {
+        if (e.sessionState === SESSION_STARTED || e.sessionState === SESSION_RESUMED) this.show(this.room);
+        rerender();
+      });
+      this.ready = true;
+      rerender();
+    };
+    document.head.append(h('script', { src: 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1' }));
+  },
+  session() { return this.ready ? cast.framework.CastContext.getInstance().getCurrentSession() : null; },
+  show(code) {
+    this.room = code;
+    this.session()?.sendMessage(CAST_NAMESPACE, { code, theme: GNTheme.mode() }).catch(() => toast('The TV didn’t answer. Try casting again.'));
+  },
+  start() {
+    cast.framework.CastContext.getInstance().requestSession().then(() => { tvPanel = false; rerender(); }, () => { /* closed the list of TVs */ });
+  },
+  stop() { cast.framework.CastContext.getInstance().endCurrentSession(true); },
+};
+
+GNTheme.onChange(() => { if (caster.room) caster.show(caster.room); });
+
+function tvBox(m) {
+  if (!tvPanel) return null;
+  const casting = caster.session();
+  return h('section', { class: 'tv-box', 'aria-label': 'Show on a TV' },
+    h('h3', null, m.tvs ? `On ${m.tvs === 1 ? 'a TV' : `${m.tvs} TVs`} now` : 'Show this game on a TV'),
+    h('p', { class: 'muted small' }, 'The TV shows only what everyone may see. Your own screen stays private.'),
+    caster.ready && h('div', { class: 'row' }, casting
+      ? h('button', { class: 'btn', onclick: () => caster.stop() }, 'Stop casting')
+      : h('button', { class: 'btn primary', onclick: () => caster.start() }, 'Cast to a TV')),
+    h('p', null, `${caster.ready ? 'Or open' : 'Open'} `, h('b', null, `${location.host}/tv`), ' in the TV’s web browser. Then scan its QR code with your camera, or type the code it shows:'),
+    h('form', {
+      class: 'word-form',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const field = e.currentTarget.elements.tv;
+        if (field.value.trim()) conn.send({ t: 'linkTv', code: field.value });
+      },
+    },
+      h('input', { name: 'tv', 'data-key': 'tv', maxlength: 6, placeholder: 'Code on the TV', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go' }),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Show')),
+    m.tvs && m.me.controls ? h('button', { class: 'btn small ghost', onclick: () => conn.send({ t: 'tvOff' }) }, 'Take it off the TV') : null);
+}
+
 function rerender() { if (lastMsg) render(lastMsg); }
 
 function render(m) {
@@ -788,8 +773,13 @@ function render(m) {
       h('span', { class: 'room' }, m.code),
       h('div', { class: 'timer', hidden: true }),
       h('span', { class: 'me', style: { '--c': m.me.color } }, m.me.name, m.me.score ? h('b', null, ` ${m.me.score}`) : null),
+      !IN_APP && h('button', {
+        class: `tv-btn${m.tvs ? ' on' : ''}`, type: 'button', 'aria-label': 'Show on a TV', title: 'Show on a TV', 'aria-expanded': String(tvPanel),
+        onclick: () => { tvPanel = !tvPanel; rerender(); },
+      }, '📺'),
       GNTheme.button(),
     ),
+    tvBox(m),
     h('main', { class: 'content' }, (VIEWS[v.type] || (() => h('p', null, 'Hang tight…')))(v, m)),
     showScores && h('details', { class: 'scores' }, h('summary', null, 'Scores'), scoreboard(m.scores)),
     adminBar(m),
