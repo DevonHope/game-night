@@ -102,6 +102,7 @@ console.log(`✓ hosting: guests reach this phone at ${lan.urls[0]}`);
 for (const [id, n, opts] of [
   ['punchline', 3], ['fakeout', 3], ['samebrain', 3], ['wordheist', 4], ['wordheist', 4, { board: 'random' }],
   ['truths', 3], ['letterrush', 2], ['wordsprint', 3], ['quartets', 2], ['liarsdice', 3], ['dotsboxes', 2],
+  ['duckoff', 3], ['inkrun', 2], ['wobble', 2], ['eyewitness', 3],
 ]) await play(id, n, { ...opts, host, guest });
 
 // ---------- the host leaves: the others are told, and the app stops serving

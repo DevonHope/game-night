@@ -706,26 +706,6 @@ const menu = startMenu({
 });
 const picker = mapPicker({ host: menu.extra, onPick: chooseMap });
 
-// On the site: offer the Android app when one has been built (android/transit/build.sh).
-// One request per page load; nothing shows if there is no app to download.
-if (!IN_APP) {
-  fetch('/solo/transit/download/info.json', { cache: 'no-cache' })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((app) => {
-      if (!app || !app.versionName) return;
-      const a = document.createElement('a');
-      a.className = 'nt-get-app';
-      a.href = '/solo/transit/download/transit-lines.apk';
-      a.setAttribute('download', '');
-      const t = document.createElement('b'), s = document.createElement('span');
-      t.textContent = 'Get the Android app';
-      s.textContent = `Plays offline · v${app.versionName} · ${(app.size / 1048576).toFixed(1)} MB`;
-      a.append(t, s);
-      menu.extra.append(a);
-    })
-    .catch(() => { /* no app on offer */ });
-}
-
 let savedMap = 'random';
 try { savedMap = localStorage.getItem(MAP_KEY) || 'random'; } catch { /* storage may be blocked */ }
 applyTheme(GNTheme.mode());

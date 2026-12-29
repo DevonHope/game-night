@@ -1,6 +1,6 @@
 'use strict';
 // Plays every game start to finish over real WebSockets with bot players.
-// Usage: set -a; . ./.env; set +a; node test/smoke.js [baseUrl]
+// Usage: set -a; . ./.env; set +a; node test/smoke.js [baseUrl [games]]
 // (same settings as the server under test; default ws://localhost:18080)
 // The Android app's end-to-end test (android/transit/host/test/e2e.js) reuses play().
 const WebSocket = require('ws');
@@ -78,6 +78,20 @@ async function themePrefs() {
   console.log('✓ theme prefs: per game, per account, guests 401, bad keys and other sites refused');
 }
 
+// Other sites on the same domain can leave cookies we can't read: they must not get in the way.
+async function strangeCookies() {
+  const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
+  const Cookie = `other=100%; ${signedIn().Cookie}; x=%zz`;
+  const me = await fetch(`${HTTP}/api/me`, { headers: { Cookie } });
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).user.name, 'Test Admin', 'still signed in');
+  assert.equal((await fetch(`${HTTP}/api/me`, { headers: { Cookie: 'gn_session=%' } })).status, 200);
+  const c = new Client('cookies');
+  await c.open({ Cookie });
+  c.close();
+  console.log('✓ unreadable cookies are ignored');
+}
+
 async function guestCannotCreate() {
   const c = new Client('guest');
   await c.open();
@@ -145,7 +159,7 @@ async function play(gameId, nPlayers, { board = 'custom', host = websiteHost, gu
       acted.set(p, s.seq);
       const v = s.view;
       seen.add(v.type);
-      if (p === admin && (s.stage.type === 'reveal' || s.stage.type === 'answers' || s.stage.reveal)) p.send({ t: 'next' });
+      if (p === admin && (s.stage.type === 'reveal' || s.stage.type === 'answers' || s.stage.reveal || ['look', 'run', 'result'].includes(s.stage.phase))) p.send({ t: 'next' });
       if (v.type === 'text') p.send({ t: 'input', value: `${p.label} says ${s.seq}` });
       else if (v.type === 'form') {
         const letter = (v.title.match(/^Letter (\w)$/) || [])[1] || 'X';
@@ -162,6 +176,16 @@ async function play(gameId, nPlayers, { board = 'custom', host = websiteHost, gu
         s.stage.v.forEach((row, r) => row.forEach((c, i) => { if (!c) free.push(`v-${r}-${i}`); }));
         p.send({ t: 'input', value: { edge: free[Math.floor(Math.random() * free.length)] } });
       }
+      else if (v.type === 'duck' && s.stage.phase === 'aim' && v.alive && !v.ready) p.send({ t: 'input', value: { a: Math.random() * 6, p: Math.random(), ready: true } });
+      else if (v.type === 'ink' && s.stage.phase === 'draw' && !v.done) {
+        const { LEVELS, mirror } = require('../games').inkrun;
+        const { solve } = [...LEVELS, ...LEVELS.map(mirror)].find((l) => JSON.stringify([l.spout, l.stars]) === JSON.stringify([s.stage.level.spout, s.stage.level.stars]));
+        p.send({ t: 'input', value: { lines: solve, ...(v.tests === 2 ? { test: true } : { done: true }) } });
+      } else if (v.type === 'tower' && v.myTurn) p.send({ t: 'input', value: { x: Math.random() * 3 - 1.5, turn: Math.floor(Math.random() * 24), drop: true } });
+      else if (v.type === 'eye' && s.stage.phase === 'draw' && !v.done) {
+        p.send({ t: 'input', value: { stroke: [2, 1, 200, 200, 500, 300, 700, 600] } });
+        p.send({ t: 'input', value: { done: true } });
+      } else if (v.type === 'eye' && s.stage.phase === 'vote' && v.voted == null) p.send({ t: 'input', value: { vote: s.stage.entries.find((e) => e.id !== v.own).id } });
       else if (v.type === 'choice') p.send({ t: 'input', value: v.choices.find((c) => !c.disabled).id });
       else if (v.type === 'teams' && s.me.controls && !v.problem) {
         if (v.boardMode !== board) p.send({ t: 'input', value: { action: 'board', mode: board } });
@@ -200,6 +224,10 @@ async function play(gameId, nPlayers, { board = 'custom', host = websiteHost, gu
       const same = admin.inbox.find((x) => x.t === 'state' && x.seq === m.seq);
       if (same) assert.deepEqual(m.stage, same.stage);
       if (m.stage.type === 'board') assert.ok(m.stage.cards.every((c) => c.revealed || c.kind === null), 'the key stays off the TV');
+      if (m.stage.type === 'eye' && m.stage.phase === 'draw') assert.ok(!m.stage.creature, 'the creature is gone while people draw');
+      // a drawing or recording always arrives before the state that shows it
+      const uses = [m.stage.run, ...(m.stage.entries || []).map((e) => e.art)].filter(Boolean);
+      for (const id of uses) assert.ok(tv.inbox.slice(0, tv.inbox.indexOf(m)).some((x) => x.t === 'asset' && x.id === id), `${id} came late`);
       if (m.stage.type === 'dice' && !m.stage.reveal) assert.ok(m.stage.players.every((p) => typeof p.dice === 'number'), 'dice stay off the TV');
     }
     tv.close();
@@ -268,7 +296,7 @@ async function tvs() {
   assert.equal(fakeTv.watching, null);
 
   const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
-  for (const p of ['/tv', '/tv/', `/tv/${code}`]) assert.match(await (await fetch(HTTP + p)).text(), /src="\/tv\.js"/, p);
+  for (const p of ['/tv', '/tv/', `/tv/${code}`]) assert.match(await (await fetch(HTTP + p)).text(), /src="\/v\/\w+\/tv\.js"/, p);
   for (const c of [admin, tv, stranger, guest, wrong]) c.close();
   console.log('✓ TVs: pairing code works once and only for players, no seat, no actions, host can take it off, room limit');
 }
@@ -290,6 +318,34 @@ function tvSyntax() {
   })('/tv.js');
   assert.ok(seen.size >= 5);
   console.log(`✓ TV page syntax: ${seen.size} files run on older TV browsers`);
+}
+
+// Every script and style a page loads, and everything those import, has a versioned address:
+// one plain address would let a caching proxy mix old files into a new release.
+async function versionedFiles() {
+  const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
+  const { soloList } = require('../games/solo');
+  const seen = new Set();
+  const load = async (url) => {
+    if (seen.has(url)) return;
+    seen.add(url);
+    const res = await fetch(HTTP + url, { headers: signedIn() });
+    assert.equal(res.status, 200, url);
+    const page = !/\.\w+$/.test(url) || url.endsWith('.html');
+    if (!page) {
+      assert.match(url, /^\/v\/[0-9a-f]{10}\//, `${url} has no version`);
+      assert.match(res.headers.get('cache-control'), /immutable/);
+    }
+    const text = await res.text();
+    const found = page ? text.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css|svg))"/g) : url.endsWith('.js') ? text.matchAll(/^import .* from '([^']+)'/gm) : [];
+    for (const [, ref] of found) await load(new URL(ref, HTTP + url).pathname);
+  };
+  for (const page of ['/', '/play.html', '/tv', '/tv-cast.html', '/solo/transit/editor/', ...soloList().map((g) => g.url)]) await load(page);
+  const guarded = [...seen].find((u) => /^\/v\/\w+\/solo\/.*game\.js$/.test(u));
+  assert.equal((await fetch(HTTP + guarded)).status, 401, 'solo files still need a sign-in');
+  assert.equal((await fetch(`${HTTP}/v/0123456789/play.js`)).headers.get('cache-control'), 'no-cache', 'an old version is not kept');
+  assert.equal((await fetch(`${HTTP}/v/0123456789/..%2f..%2fserver.js`)).status, 404);
+  console.log(`✓ versioned files: ${seen.size} pages and files, none at a plain address`);
 }
 
 function sprintRules() {
@@ -397,6 +453,142 @@ function quartetsRules() {
   console.log('✓ quartets rules: 300 boards with one answer each, daily boards repeat, one away, hidden picks, scoring by mistakes and place, round end');
 }
 
+// A room of n players with the game started, and what each was sent.
+function table(id, n) {
+  const { Room } = require('../lib/room');
+  const GAMES = require('../games');
+  const room = new Room('TEST', GAMES[id], GAMES, { name: 'Admin' });
+  const sent = [];
+  for (let i = 0; i < n; i++) {
+    const mine = [];
+    sent.push(mine);
+    room.join({ readyState: 1, send: (t) => mine.push(JSON.parse(t)), close() {} }, `P${i}`);
+  }
+  room.startGame();
+  return { room, g: room.game, sent };
+}
+
+function arcadeRules() {
+  const GAMES = require('../games');
+
+  // Duck Off: a push knocks a still duck off and gets the credit; recordings stay small
+  const { launch } = GAMES.duckoff;
+  const hit = launch([{ pid: 'a', x: 0, y: 0, a: 0 }, { pid: 'b', x: 6, y: 0, a: 0 }], new Map([['a', { a: 0, p: 1 }]]), 10, 8.8);
+  assert.deepEqual(hit.fell.find((f) => f.pid === 'b'), { pid: 'b', by: 'a' });
+  assert.ok(JSON.stringify(hit.run).length < 20000);
+  {
+    const { room, g } = table('duckoff', 3);
+    const [a, b, c] = room.players;
+    assert.equal(g.input(a, { a: 'x', p: 1 }), false);
+    assert.equal(g.aims.size, 0, 'nonsense is not an aim');
+    g.input(a, { a: 1.234, p: 0.777, ready: true });
+    assert.ok(!JSON.stringify(room.stage()).includes('0.777') && room.playerView(b).aim === null, 'aims are secret');
+    g.input(b, { a: 0, p: 0, ready: true });
+    assert.equal(g.phase, 'aim');
+    g.input(c, { a: 0, p: 0, ready: true });
+    assert.equal(g.phase, 'run', 'launches when all are ready');
+    assert.equal(a.score + b.score + c.score, 0, 'no scores until the run has played');
+    // nobody aims at all: the shrinking table still ends every round
+    for (let i = 0; i < 200 && room.state !== 'final'; i++) g.advance();
+    assert.equal(room.state, 'final');
+    room.clearTimer();
+  }
+
+  // Ink Run: every level can be done, both ways round, and none does itself
+  const { LEVELS, mirror, roll, cleanLines } = GAMES.inkrun;
+  for (const l of [...LEVELS, ...LEVELS.map(mirror)]) {
+    const lines = cleanLines(l.solve, l.ink);
+    assert.deepEqual(lines, l.solve, 'the solution is within the ink');
+    assert.ok(roll(l, lines).cup != null, `level with spout ${l.spout} can be done`);
+    assert.equal(roll(l, []).cup, null);
+  }
+  const [long] = cleanLines([[0, 0, 1000, 0, 1000, 700]], 300);
+  assert.deepEqual(long, [0, 0, 300, 0], 'lines stop when the ink runs out');
+  assert.deepEqual(cleanLines([['a', 1, 2, 3], 'x', null, [1e9, -5, 20, 20]], 5000), [[1000, 0, 20, 20]]);
+  assert.deepEqual(cleanLines({ length: 9 }, 100), []);
+  {
+    const { room, g, sent } = table('inkrun', 2);
+    const [a, b] = room.players;
+    assert.match(g.input(a, { done: true }), /Draw at least one line/);
+    const lines = g.level.solve;
+    g.input(a, { lines, test: true });
+    assert.ok(sent[0].some((m) => m.t === 'asset') && !sent[1].some((m) => m.t === 'asset'), 'practice drops are private');
+    g.input(a, { test: true });
+    assert.match(g.input(a, { test: true }), /No practice drops left/);
+    g.input(a, { done: true });
+    assert.ok(!JSON.stringify(room.stage()).includes(JSON.stringify(lines[0])), 'lines are secret until the run');
+    g.input(b, { lines: [[0, 690, 50, 690]], done: true });
+    assert.equal(g.phase, 'run');
+    g.advance();
+    const stars = g.results.find((r) => r.pid === a.pid).stars;
+    assert.equal(a.score, 200 + 75 + stars * 60);
+    assert.equal(b.score, 0);
+    room.clearTimer();
+  }
+
+  // Wobble Tower: flat pieces stack, a piece dropped past the edge falls, and that costs a life
+  const { Tower } = GAMES.wobble;
+  const t = new Tower(8);
+  for (let i = 0; i < 6; i++) assert.equal(t.drop('brick', 0, 0, '#fff').fell, false, `brick ${i + 1} stays up`);
+  assert.ok(t.top() > 5.5 && t.top() < 6.5);
+  assert.equal(new Tower(5).drop('box', 4.5, 0, '#fff').fell, true);
+  {
+    const { room, g } = table('wobble', 2);
+    const first = room.player(g.turn);
+    const other = room.players.find((p) => p !== first);
+    assert.match(g.input(other, { drop: true }), /not your turn/);
+    g.input(first, { x: 99, turn: 7.4 });
+    assert.deepEqual(g.aim, { x: 4.5, turn: 7 });
+    g.input(first, { x: 0, turn: 0, drop: true });
+    g.advance();
+    assert.equal(first.score, 20);
+    for (let i = 0; i < 2; i++) {
+      while (g.turn !== other.pid || g.phase !== 'aim') { g.aim = { x: 0, turn: 0 }; g.advance(); }
+      g.tower = new Tower(5);
+      g.input(other, { x: 4.5, drop: true });
+      g.advance();
+      assert.equal(g.lives.get(other.pid), 1 - i);
+      g.advance();
+    }
+    assert.equal(room.state, 'final');
+    room.clearTimer();
+  }
+
+  // Eyewitness: strokes are checked, sketches come back after a reload, votes score
+  const { cleanStroke } = GAMES.eyewitness;
+  assert.deepEqual(cleanStroke([99, -4, 1.6, 2, 5000, 9]), [9, 0, 2, 2, 1000, 9]);
+  for (const bad of [null, [1, 1], [1, 1, 'a', 2], new Array(900).fill(1), { length: 4 }]) assert.equal(cleanStroke(bad), null);
+  assert.equal(cleanStroke([null, 0, 1, 1]), null, 'no pen');
+  {
+    const { room, g, sent } = table('eyewitness', 3);
+    const [a, b, c] = room.players;
+    g.advance();
+    assert.ok(!JSON.stringify(room.stage()).includes('creature'), 'the creature is gone');
+    const stroke = [2, 1, 100, 100, 300, 300];
+    g.input(a, { stroke });
+    g.input(a, { stroke });
+    g.input(a, { undo: 1 });
+    const back = [];
+    room.join({ readyState: 1, send: (x) => back.push(JSON.parse(x)), close() {} }, a.name, a.token);
+    assert.deepEqual(back.find((m) => m.t === 'asset')?.data, { strokes: [stroke] }, 'a reload keeps the sketch');
+    assert.ok(!sent[1].some((m) => m.t === 'asset'), 'and only its owner gets it');
+    g.input(a, { done: true });
+    assert.match(g.input(b, { done: true }), /Draw something/);
+    g.input(b, { stroke, done: true });
+    g.input(b, { done: true });
+    g.advance();
+    assert.equal(g.entries.length, 2, 'c drew nothing');
+    const of = (p) => g.entries.find((e) => e.pid === p.pid).id;
+    assert.match(g.input(a, { vote: of(a) }), /your own/);
+    g.input(a, { vote: of(b) });
+    g.input(c, { vote: of(b) });
+    g.input(b, { vote: of(a) });
+    assert.deepEqual([a.score, b.score, c.score], [100, 300, 0]);
+    room.clearTimer();
+  }
+  console.log('✓ arcade rules: knock-offs, secret aims and lines, 16 levels solvable, ink limits, stacking and lives, stroke checks, votes');
+}
+
 async function heistRules() {
   // The 25 words are split evenly: 4 players -> 7,6,6,6; key = 9/8/7/1.
   const { Room } = require('../lib/room');
@@ -492,32 +684,30 @@ async function heistRules() {
 module.exports = { Client, play };
 
 if (require.main === module) (async () => {
-  sprintRules();
-  quartetsRules();
-  await heistRules();
-  await guestCannotCreate();
-  await themePrefs();
-  tvSyntax();
-  await tvs();
-  await play('punchline', 3);
-  await play('fakeout', 2);
-  await play('fakeout', 5);
-  await play('samebrain', 4);
-  await play('wordheist', 4);
-  await play('wordheist', 7);
-  await play('wordheist', 5, { board: 'random' });
-  await play('truths', 3);
-  await play('truths', 5);
-  await play('letterrush', 2);
-  await play('letterrush', 4);
-  await play('wordsprint', 2);
-  await play('wordsprint', 5);
-  await play('quartets', 2);
-  await play('quartets', 6);
-  await play('liarsdice', 2);
-  await play('liarsdice', 5);
-  await play('dotsboxes', 2);
-  await play('dotsboxes', 6);
+  // with a list of games ("duckoff,inkrun") only those are played; "checks" is everything else
+  const only = process.argv[3] ? process.argv[3].split(',') : null;
+  if (!only || only.includes('checks')) {
+    sprintRules();
+    quartetsRules();
+    arcadeRules();
+    await heistRules();
+    await guestCannotCreate();
+    await strangeCookies();
+    await themePrefs();
+    tvSyntax();
+    await versionedFiles();
+    await tvs();
+  }
+  const GAMES = [
+    ['punchline', 3], ['fakeout', 2], ['fakeout', 5], ['samebrain', 4],
+    ['wordheist', 4], ['wordheist', 7], ['wordheist', 5, { board: 'random' }],
+    ['truths', 3], ['truths', 5], ['letterrush', 2], ['letterrush', 4],
+    ['wordsprint', 2], ['wordsprint', 5], ['quartets', 2], ['quartets', 6],
+    ['liarsdice', 2], ['liarsdice', 5], ['dotsboxes', 2], ['dotsboxes', 6],
+    ['duckoff', 2], ['duckoff', 7], ['inkrun', 2], ['inkrun', 5],
+    ['wobble', 2], ['wobble', 5], ['eyewitness', 3], ['eyewitness', 6],
+  ];
+  for (const [id, n, options] of GAMES) if (!only || only.includes(id)) await play(id, n, options);
   console.log('all good');
   process.exit(0);
 })().catch((err) => { console.error('FAILED:', err); process.exit(1); });

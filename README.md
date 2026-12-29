@@ -17,6 +17,10 @@ runs the game from their own phone or computer. They share one invite link
 | 🔗 Quartets | 2–12 | Sixteen words, four hidden groups of four, the same board for everyone; 4 mistakes, 3 rounds. Points for finishing, mistakes to spare and finishing first (or per group found). Everyone sees the others' progress live, never their picks. |
 | 🎲 Liar's Dice | 2–8 | Five hidden dice each, 1s wild; raise the bid or call "liar!". |
 | 🔲 Dots & Boxes | 2–6 | Take turns drawing lines; close a box to claim it and go again. |
+| 🦆 Duck Off | 2–10 | Physics. Everyone secretly aims a wind-up duck (pull back, like a slingshot), all launch at once, and the table shrinks after every launch. Points for knocking ducks off and for lasting longer; 3 rounds. |
+| 🖍️ Ink Run | 2–8 | Drawing + physics. Draw lines with limited ink so your marble rolls through the stars into the cup; 2 private practice drops, then everyone's marbles roll together. 3 pages. |
+| 🏗️ Wobble Tower | 2–8 | Physics. Take turns dropping odd-shaped pieces on one tower. Knock anything off and you lose one of your 2 lives; last one standing wins. |
+| 👁️ Eyewitness | 3–10 | Drawing. Look at a made-up creature for 7 seconds, draw it from memory, then vote for the best likeness; 3 sightings. |
 
 Team games colour each player's name with their team colour (`colorFor` in the game module).
 
@@ -92,7 +96,14 @@ git ignores.
   - optionally `finalFor(player)`
   
   Hidden information (the Word Heist key) only ever goes into `playerView` for the people allowed to see it.
+- **Releases and caches:** scripts and styles are served at `/v/<version>/…`, and the version changes with any file in `public/`, so a proxy that caches assets (Nginx Proxy Manager's "Cache Assets") can't mix old files into a new release. The version is worked out when the server starts: restart it after editing a file in `public/`.
 - **`public/play.js`**: renders `stage` + `view` for any screen size.
+- **Drawing and physics games** (`games/{duckoff,inkrun,wobble,eyewitness}.js`): the server works out the
+  whole motion at once (`lib/physics.js`, with [planck](https://github.com/piqnt/planck.js)) and sends it as a
+  recording, so every phone and TV plays back the same thing.
+  - Recordings and drawings go to each screen once, with `room.asset()`, instead of in every state.
+  - `public/arcade/`: the canvas (`live.js`), the pictures phones and TVs share (`scenes.js`, `creature.js`) and the players' controls (`controls.js`).
+  - Ink Run's levels are in `games/content/inkrun-levels.js`. Each has one solution, which the smoke test rolls to prove the level can be done.
 - **On a TV:** `/tv` is a big shared screen for a room (`public/tv.js`, `lib/tv.js`).
   - It gets `stage()` and the scores, never a `playerView`. A TV can't act, takes no seat and doesn't keep an empty room open.
   - Open `/tv` in the TV's browser. It shows a QR code (`/play.html?tv=<code>`): a player in a room scans it, or types the code under 📺 in the room, and the game moves to the TV. `/tv/ABCD` goes straight to a room.
@@ -160,7 +171,7 @@ computer, run the guest server with `gradle :lan:harness --args="<guest port> <b
 website's smoke-test bots play every room game through the app's server against the bundled
 engine.
 
-Once a build is published, signed-in players see "Get the Android app" in Transit's menu. The
+Once a build is published, signed-in players see "Get the Android app" on the home page. The
 site serves it from `DATA_DIR/downloads/` (`transit-lines.apk` + `info.json`), behind sign-in,
 and nothing about it goes in the image or in git.
 

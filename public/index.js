@@ -60,6 +60,17 @@ if (links.length) {
   }
 }
 
+// On the site: offer the Android app to signed-in players once a build is published
+// (android/transit/build.sh --publish).
+if (user && !IN_APP) {
+  const app = await fetch('/solo/transit/download/info.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (app?.versionName) {
+    views.pick.append(h('a', { class: 'get-app', href: '/solo/transit/download/transit-lines.apk', download: '' },
+      h('b', null, 'Get the Android app'),
+      h('span', null, `Every game, no internet needed \u00b7 v${app.versionName} \u00b7 ${(app.size / 1048576).toFixed(1)} MB`)));
+  }
+}
+
 // The Android app: rooms start on this phone, and friends join from their own phone's browser.
 if (IN_APP) {
   document.querySelector('.join-card').replaceChildren(
