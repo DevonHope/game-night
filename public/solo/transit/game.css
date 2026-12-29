@@ -257,6 +257,13 @@ body.transit .sm-card { box-shadow: 0 24px 60px rgba(60, 50, 40, .22); }
   background: var(--nt-card); color: var(--text); font: inherit; font-size: 1rem;
 }
 .mp-search:focus { outline: none; border-color: var(--accent); }
+.nt-get-app {
+  display: flex; flex-direction: column; gap: .1rem; margin-top: .6rem; padding: .55rem .8rem; border-radius: 12px;
+  border: 1px dashed var(--line); color: var(--text); text-decoration: none; text-align: left;
+}
+.nt-get-app b { font-size: .95rem; }
+.nt-get-app span { color: var(--muted); font-size: .8rem; }
+.nt-get-app:hover, .nt-get-app:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); outline: none; }
 .mp-listwrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
 .mp-list { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; margin: 0; padding: .3rem .35rem .5rem; } /* room for focus rings */
 .mp-count { margin: -.2rem 0 0; color: var(--muted); font-size: .85rem; font-weight: 700; }

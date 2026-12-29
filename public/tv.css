@@ -1,0 +1,124 @@
+/* The TV page (/tv). Sizes follow the screen's height through the root font size, and tv.js
+   lowers --fit when a screen has too much on it. Old TV browsers lack flex gap, aspect-ratio,
+   min()/clamp(), inset and color-mix(), so nothing here depends on them alone. */
+html { font-size: 2.7vh; font-size: calc(min(2.7vh, 1.75vw) * var(--fit, 1)); }
+@supports not (font-size: min(1vh, 1vw)) { html { font-size: calc(2.7vh * var(--fit, 1)); } }
+html, body.tv { height: 100%; overflow: hidden; }
+body.tv { --accent-ink: #6b5a34; background: var(--bg); cursor: default; }
+html.night body.tv { --accent-ink: #f3d58a; }
+@supports (color: color-mix(in oklab, red, blue)) {
+  body.tv { --accent-ink: color-mix(in oklab, var(--accent) 48%, #2f3446); }
+  html.night body.tv { --accent-ink: color-mix(in oklab, var(--accent) 72%, white); }
+}
+/* TVs may cut off the edges of the picture: keep everything a little way in */
+.tv-screen { height: 100vh; padding: 2.5vh 3vw; display: flex; flex-direction: column; font-size: 1.15rem; }
+.tv .muted { font-size: 1em; }
+.tv .kicker { font-size: 1.05rem; text-align: center; }
+.tv .prompt { font-size: 2.5rem; text-align: center; margin-bottom: .5rem; }
+
+.tv-bar { flex: none; display: flex; align-items: center; min-height: 3.4rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.tv-brand { font-weight: 900; font-size: 1.4rem; margin-right: auto; }
+.tv-room { color: var(--muted); font-weight: 700; margin-right: 1rem; }
+.tv-room b { color: var(--text); letter-spacing: .15em; font-size: 1.3em; }
+.tv .timer { font-size: 1.1rem; width: 3rem; height: 3rem; }
+html .tv .theme-btn { margin-left: .8rem; }
+.tv .timer::before { top: .3em; right: .3em; bottom: .3em; left: .3em; }
+.tv-main { flex: 1; min-height: 0; overflow: hidden; padding: 1rem .3rem; display: flex; flex-direction: column; justify-content: center; }
+.tv-main > * { flex: none; }
+.tv-scores { flex: none; display: flex; flex-wrap: wrap; justify-content: center; padding-top: .5rem; border-top: 1px solid var(--line); }
+.tv .chips { display: flex; flex-wrap: wrap; gap: 0; margin: .6rem 0; }
+.tv .chip { margin: .25rem; font-size: 1.15rem; }
+.tv-scores .chip { font-size: 1rem; }
+
+/* ---------- waiting, and the lobby ---------- */
+.tv-wait { justify-content: center; }
+.tv-pair, .tv-lobby { display: grid; grid-template-columns: auto 1fr; grid-gap: 3rem; align-items: center; width: 100%; max-width: 54rem; margin: 0 auto; }
+.tv-qr { display: block; width: 19rem; height: 19rem; background: #fff; padding: .6rem; border-radius: 1rem; }
+.tv-pair h1, .tv-lobby h1 { font-size: 2.8rem; }
+.tv-lead { font-size: 1.45rem; font-weight: 700; }
+.tv-note { font-size: 1.2rem; font-weight: 800; color: var(--warn-ink); }
+.tv-code { font-size: 3.4rem; font-weight: 900; letter-spacing: .18em; color: var(--accent-ink); line-height: 1.1; }
+.tv-form { display: flex; align-items: center; margin-top: 1rem; }
+.tv-form input { width: 7rem; margin: 0 .6rem; font-size: 1.1rem; padding: .4em .6em; text-transform: uppercase; }
+.tv-form .btn { font-size: 1.1rem; }
+.tv-form .btn:focus, .tv-form input:focus { outline: .2rem solid var(--accent); outline-offset: .15rem; }
+.tv-url { text-align: center; font-weight: 900; margin: .7rem 0 0; color: var(--accent-ink); font-size: 1.15rem; }
+.tv-howto { color: var(--muted); padding-left: 1.3em; margin: .5rem 0 0; font-size: 1.05rem; }
+.tv-lobby .chips { justify-content: flex-start; }
+
+/* ---------- answers and reveals ---------- */
+.tv .option-list, .tv .reveal-list { width: 100%; max-width: none; margin: .6rem 0; font-size: 1.4rem; grid-gap: .6rem; }
+.tv .option-list, .tv .reveal-list { grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr)); }
+.tv .option-list li { margin-left: 1.2em; }
+.tv .reveal-list { font-size: 1.2rem; }
+.tv .reveal-main { min-width: 0; margin-right: 1rem; }
+.tv .s-prompt .muted { text-align: center; font-size: 1.4rem; }
+.tv .answer-rows { grid-gap: .6rem; }
+.tv .answer-cells { gap: 0; }
+.tv .answer-cell { margin: .2rem; font-size: 1.1rem; }
+.tv .answer-cell > * { margin-right: .35em; }
+
+/* ---------- a picture on the left, the state of play on the right ---------- */
+.tv-split { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-gap: 2.5rem; align-items: center; }
+.tv .dots-board { --dot: 1rem; width: 29rem; height: 29rem; margin: 0; }
+.tv .dots-board .box { font-size: 1.6rem; }
+.tv-turn { font-size: 2rem; font-weight: 900; text-align: center; margin: .5rem 0; }
+.s-dots .tv-turn { border-bottom: .3rem solid var(--c); padding-bottom: .3rem; }
+.tv-turn[class*=" t-"] { color: var(--team-ink); }
+.tv .scoreboard { font-size: 1.3rem; max-width: 40rem; }
+.tv .scoreboard li > * { margin-right: .7rem; }
+.tv .s-dots .scoreboard li { font-size: 1em; background: var(--panel); }
+.tv .tv-many .scoreboard { max-width: none; grid-template-columns: 1fr 1fr; }
+.tv .tv-many .scoreboard li { font-size: 1em; }
+.tv .scoreboard li.turn { border: .15rem solid var(--c); border-left-width: .5rem; }
+.tv .board { display: grid; grid-template-columns: repeat(5, 8.3rem); grid-gap: .5rem; }
+.tv .board .tile { min-height: 0; height: 4.9rem; font-size: 1.25rem; padding: .2em; }
+.tv .tile-word.long { font-size: .82em; }
+.tv .tile-word.xlong { font-size: .64em; }
+.tv .team-pills { gap: 0; }
+.tv .team-pill { margin: .2rem; font-size: 1.05rem; }
+.tv-clue { text-align: center; font-size: 2.2rem; font-weight: 900; background: var(--paper); color: var(--paper-ink); border-radius: .6rem; padding: .2em .4em; overflow-wrap: anywhere; }
+.tv .clue-log { font-size: 1rem; margin-top: .6rem; }
+.tv .team-cols { font-size: 1.3rem; }
+.tv-split .team-cols { font-size: 1rem; }
+.tv .team-col li > * { margin-right: .4em; }
+.tv-winner { font-size: 3.2rem; text-align: center; color: var(--accent-ink); }
+.is-final .tv-lead { text-align: center; }
+.is-final .tv-split .board { grid-template-columns: repeat(5, 7rem); }
+.is-final .tv-split .board .tile { height: 3.8rem; font-size: 1.05rem; }
+.is-final .dots-board { width: 21rem; height: 21rem; }
+
+/* ---------- Liar's Dice ---------- */
+.tv .seats { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); grid-gap: .5rem; font-size: 1.3rem; margin-bottom: 1.2rem; }
+.tv .bid-box, .tv .dice-reveal { font-size: 1.3rem; padding: 1.2rem; }
+.tv .bid { font-size: 5rem; }
+.tv .bid > * { margin: 0 .15em; }
+.tv .all-dice { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.tv .dice-row { gap: 0; }
+.tv .dice-row .die { --size: 2.3rem; margin: .2rem; }
+.tv-history { text-align: center; margin-top: 1rem; }
+
+/* ---------- the races ---------- */
+.tv .ws-racers.big, .tv .qt-racers.big { display: block; }
+.tv-race { display: flex; flex-wrap: wrap; justify-content: center; }
+.tv .ws-racer, .tv .qt-racer { margin: .4rem; font-size: 1.1rem; padding: .6rem .8rem; }
+.tv .ws-racer-head, .tv .qt-racer-head { max-width: 11rem; }
+.tv .ws-racer-head .dot, .tv .qt-racer-head .dot { margin-right: .3rem; }
+.tv .ws-racers.big .ws-mrow { grid-template-columns: repeat(5, 1.75rem); }
+.tv .ws-racers.big .ws-mcell { height: 1.75rem; font-size: 1.1rem; }
+.tv .qt-bars { width: 8rem; grid-gap: .25rem; }
+.tv .qt-bar { height: 1.2rem; }
+.tv-race.n7 .ws-mcell, .tv-race.n8 .ws-mcell, .tv-race.n9 .ws-mcell, .tv-race.n10 .ws-mcell, .tv-race.n11 .ws-mcell, .tv-race.n12 .ws-mcell { height: 1.3rem; }
+.tv-answer { color: var(--good-ink); letter-spacing: .12em; }
+.tv-groups { display: grid; grid-template-columns: 1fr 1fr; grid-gap: .6rem; margin-bottom: 1rem; }
+.tv .qt-found { min-height: 5rem; }
+.tv .qt-found-head b { font-size: 1.25rem; margin-right: .4rem; }
+.tv .qt-found-words { font-size: 1.15rem; }
+
+/* browsers from before color-mix(): plain tints where a tint carries meaning */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .tv .reveal-item.highlight, .is-final .scoreboard li:first-child { background: rgba(243, 201, 122, .3); }
+  .tv .seat.turn { background: rgba(243, 201, 122, .3); }
+  .tv .team-pill.active { background: rgba(142, 180, 236, .2); }
+  .tv .dots-board .box.taken { background: var(--c); color: var(--on-fill); }
+}

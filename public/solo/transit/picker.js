@@ -18,6 +18,7 @@ function el(tag, attrs = {}, ...kids) {
 }
 
 const EDITOR = '/solo/transit/editor/';
+const IN_APP = location.hostname === 'appassets.androidplatform.net'; // the offline Android app: no community maps, no editor
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // "São Paulo" -> "sao paulo", so plain letters find accented names
@@ -64,7 +65,7 @@ export function mapPicker({ host, onPick }) {
     name.textContent = info.name;
     sub.textContent = info.sub || '';
     share.hidden = !info.ref.startsWith('community:');
-    const editId = info.community && info.community.mine ? info.community.id : info.draft ? 'draft' : null;
+    const editId = IN_APP ? null : info.community && info.community.mine ? info.community.id : info.draft ? 'draft' : null;
     edit.hidden = !editId;
     if (editId) edit.href = editId === 'draft' ? `${EDITOR}?draft` : `${EDITOR}?id=${encodeURIComponent(editId)}`;
     drawThumb();
@@ -141,7 +142,8 @@ export function mapPicker({ host, onPick }) {
   sheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
   sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
 
-  for (const [id, label] of [['cities', 'World cities'], ['community', 'Community maps']]) {
+  tabs.hidden = IN_APP;
+  for (const [id, label] of IN_APP ? [['cities', 'World cities']] : [['cities', 'World cities'], ['community', 'Community maps']]) {
     tabs.append(el('button', { type: 'button', role: 'tab', 'data-tab': id, onclick: () => { tab = id; render(); load(); } }, label));
   }
 

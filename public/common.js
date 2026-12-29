@@ -1,8 +1,15 @@
 // Shared browser helpers: DOM builder, the realtime connection, timers, toasts.
+// The TV page uses these too, on old browsers: see the note at the top of tv.js.
 
 // Event handlers live on the element (el._on) behind one shared listener, so
 // morph() can hand an updated handler to a node that stays on screen.
-function dispatch(e) { this._on?.[e.type]?.call(this, e); }
+function dispatch(e) {
+  const fn = this._on && this._on[e.type];
+  if (fn) fn.call(this, e);
+}
+
+// Array.flat(Infinity), which 2018's TV browsers don't have yet.
+const flatten = (list) => list.reduce((out, x) => out.concat(Array.isArray(x) ? flatten(x) : [x]), []);
 
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -17,11 +24,12 @@ export function h(tag, attrs, ...kids) {
         else el.style[prop] = val;
       }
     } else if (k.startsWith('on')) {
-      (el._on ||= {})[k.slice(2)] = v;
+      if (!el._on) el._on = {};
+      el._on[k.slice(2)] = v;
       el.addEventListener(k.slice(2), dispatch);
     } else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat(Infinity)) {
+  for (const kid of flatten(kids)) {
     // Empty slots become comments so every element keeps its position between renders.
     if (kid == null || kid === false || kid === '') el.append(document.createComment(''));
     else el.append(kid instanceof Node ? kid : String(kid));
@@ -64,12 +72,53 @@ export function morph(from, to) {
   for (let i = newKids.length; i < oldKids.length; i++) oldKids[i].remove();
 }
 
+// The Android app serves these pages from its own files at this address.
+export const IN_APP = location.hostname === 'appassets.androidplatform.net';
+
+/**
+ * In the Android app the phone is the server: the website's room code runs right here in the
+ * page (/host/engine.js) and the app passes other phones' messages in and out. Same interface
+ * as connect(), plus `lan`: where other phones can reach this one, kept up to date.
+ */
+function hostHere({ onOpen, onMessage, onStatus }) {
+  let link = null;
+  let lastSeq = 0;
+  const changes = [];
+  const lan = { native: false, ready: false, urls: [], error: null, onChange: (fn) => changes.push(fn) };
+  import('/host/engine.js').then(({ startHost }) => {
+    link = startHost((text) => {
+      const m = JSON.parse(text);
+      if (m.t === 'joined') lastSeq = 0; // a new room counts from 1
+      if (m.t === 'state') {
+        if (m.seq <= lastSeq) return;
+        lastSeq = m.seq;
+      }
+      onMessage(m);
+    }, (info) => {
+      Object.assign(lan, info);
+      for (const fn of changes) fn();
+    });
+    if (onStatus) onStatus(true);
+    if (onOpen) onOpen();
+  });
+  return {
+    send(m) {
+      if (!link) return false;
+      link.send(JSON.stringify(m));
+      return true;
+    },
+    stop() {},
+    lan,
+  };
+}
+
 /**
  * One WebSocket to the game server. The server pushes the full state for this
  * screen after every change; we only send player actions. Reconnects with
  * exponential backoff + jitter, and pings so a dead link is noticed quickly.
  */
 export function connect({ onOpen, onMessage, onStatus }) {
+  if (IN_APP) return hostHere({ onOpen, onMessage, onStatus });
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   let ws = null;
   let attempt = 0;
@@ -91,13 +140,13 @@ export function connect({ onOpen, onMessage, onStatus }) {
     ws = new WebSocket(url);
     ws.onopen = () => {
       attempt = 0;
-      onStatus?.(true);
+      if (onStatus) onStatus(true);
       pingTimer = setInterval(() => {
         send({ t: 'ping' });
         clearTimeout(pongTimer);
         pongTimer = setTimeout(() => ws.close(), 8000);
       }, 20000);
-      onOpen?.();
+      if (onOpen) onOpen();
     };
     ws.onmessage = (ev) => {
       let m;
@@ -111,7 +160,7 @@ export function connect({ onOpen, onMessage, onStatus }) {
     };
     ws.onclose = () => {
       clearTimers();
-      onStatus?.(false);
+      if (onStatus) onStatus(false);
       if (!stopped) scheduleRetry();
     };
   }
@@ -137,7 +186,7 @@ export function connect({ onOpen, onMessage, onStatus }) {
   open();
   return {
     send,
-    stop() { stopped = true; clearTimers(); ws?.close(); },
+    stop() { stopped = true; clearTimers(); if (ws) ws.close(); },
   };
 }
 

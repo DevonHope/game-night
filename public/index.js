@@ -1,4 +1,4 @@
-import { h } from '/common.js';
+import { h, IN_APP } from '/common.js';
 
 // ---------- views: "/" = two buttons, "#together" / "#solo" = game lists ----------
 const views = { pick: document.getElementById('pick'), together: document.getElementById('together'), solo: document.getElementById('solo') };
@@ -20,7 +20,7 @@ form.addEventListener('submit', (e) => {
   location.href = `/${encodeURIComponent(form.code.value)}`;
 });
 const session = JSON.parse(localStorage.getItem('gn.session') || 'null');
-if (session) form.after(h('p', { class: 'small' }, h('a', { href: `/play.html?code=${session.code}` }, `Rejoin room ${session.code} ▸`)));
+if (session && !IN_APP) form.after(h('p', { class: 'small' }, h('a', { href: `/play.html?code=${session.code}` }, `Rejoin room ${session.code} ▸`)));
 
 // ---------- game lists ----------
 const [{ games, solo, links }, { user }] = await Promise.all([
@@ -29,7 +29,7 @@ const [{ games, solo, links }, { user }] = await Promise.all([
 ]);
 
 const loginUrl = (next) => `/auth/login?next=${encodeURIComponent(next)}`;
-for (const [view, back] of [[views.together, '/#together'], [views.solo, '/#solo']]) {
+for (const [view, back] of IN_APP ? [] : [[views.together, '/#together'], [views.solo, '/#solo']]) {
   view.querySelector('.account').append(user
     ? h('span', null, `Signed in as ${user.name} · `, h('a', { href: '/auth/logout' }, 'Sign out'))
     : h('a', { class: 'btn small', href: loginUrl(back) }, 'Sign in to play'));
@@ -58,6 +58,15 @@ if (links.length) {
     frag.querySelector('.links').append(...links.map((l) => card(l.url, l.accent || '#c4aef0', l.emoji || '🎮', l.name, l.description, l.players, 'Open', false)));
     view.append(frag);
   }
+}
+
+// The Android app: rooms start on this phone, and friends join from their own phone's browser.
+if (IN_APP) {
+  document.querySelector('.join-card').replaceChildren(
+    h('h2', null, 'Joining a friend\u2019s game?'),
+    h('p', { class: 'muted' }, 'Join their hotspot or Wi-Fi, then scan their QR code with your camera, or open their invite link in your browser.'));
+  views.together.querySelector('.home-foot').textContent = 'Start a room on this phone. Friends on your hotspot or Wi-Fi join from their phone\u2019s browser. No internet needed.';
+  views.solo.querySelector('.home-foot').textContent = 'Everything here plays offline. Your best scores stay on this phone.';
 }
 
 // day or night for the home page (theme.js)

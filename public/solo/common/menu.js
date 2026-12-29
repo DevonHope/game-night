@@ -58,7 +58,8 @@ export function startMenu(cfg) {
   const how = cfg.howTo?.length
     ? el('details', { class: 'sm-how' }, el('summary', null, 'How to play'), el('ul', null, cfg.howTo.map((t) => el('li', null, t))))
     : null;
-  const top = el('div', { class: 'sm-top' }, el('a', { class: 'back-btn', href: '/#solo', 'aria-label': 'Back to Game Night', title: 'Back to Game Night' }, el('span', { class: 'i-back' })), GNTheme.button());
+  const back = el('a', { class: 'back-btn', href: '/#solo', 'aria-label': 'Back to Game Night', title: 'Back to Game Night' }, el('span', { class: 'i-back' }));
+  const top = el('div', { class: 'sm-top' }, back, GNTheme.button());
   // the same switch at the end of the game's top bar
   document.querySelector('header.bar')?.append(GNTheme.button());
 
