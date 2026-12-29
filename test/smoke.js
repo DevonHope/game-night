@@ -337,7 +337,7 @@ async function versionedFiles() {
       assert.match(res.headers.get('cache-control'), /immutable/);
     }
     const text = await res.text();
-    const found = page ? text.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css|svg))"/g) : url.endsWith('.js') ? text.matchAll(/^import .* from '([^']+)'/gm) : [];
+    const found = page ? text.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css|svg|webp))"/g) : url.endsWith('.css') ? text.matchAll(/url\("([^"]+)"\)/g) : url.endsWith('.js') ? text.matchAll(/^import .* from '([^']+)'/gm) : [];
     for (const [, ref] of found) await load(new URL(ref, HTTP + url).pathname);
   };
   for (const page of ['/', '/play.html', '/tv', '/tv-cast.html', '/solo/transit/editor/', ...soloList().map((g) => g.url)]) await load(page);

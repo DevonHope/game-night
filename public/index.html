@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Game Night</title>
-  <meta name="theme-color" content="#f6f1e7">
+  <meta name="theme-color" content="#efe3cb">
   <script src="/theme.js"></script>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
@@ -13,16 +13,17 @@
   <!-- "/" shows the two big buttons; "#together" and "#solo" show each list. -->
   <main id="pick" class="mode-pick">
     <header class="hero">
-      <h1><span class="logo">🎲</span> Game Night</h1>
+      <h1>Game Night</h1>
+      <div class="stripes"></div>
     </header>
     <nav class="mode-buttons">
       <a class="mode-btn together" href="#together">
-        <span class="mode-emoji">👥</span>
+        <img class="shot" src="/shots/room-duckoff.webp" alt=""><span class="shade"></span>
         <span class="mode-name">Play together</span>
         <span class="mode-sub">Party games, everyone on their own phone</span>
       </a>
       <a class="mode-btn solo" href="#solo">
-        <span class="mode-emoji">🧍</span>
+        <img class="shot" src="/shots/solo-transit.webp" alt=""><span class="shade"></span>
         <span class="mode-name">Play solo</span>
         <span class="mode-sub">Puzzles and arcade games, just for you</span>
       </a>
@@ -34,7 +35,7 @@
       <a class="back-btn" href="#" aria-label="Back" title="Back"><span class="i-back"></span></a>
       <nav class="account"></nav>
     </div>
-    <h1 class="list-title">👥 Play together</h1>
+    <h1 class="list-title">Play together</h1>
     <p class="muted">Everyone in the room plays on their own phone. Start a room, share the link.</p>
     <div class="card join-card">
       <h2>Got a room code?</h2>
@@ -53,7 +54,7 @@
       <a class="back-btn" href="#" aria-label="Back" title="Back"><span class="i-back"></span></a>
       <nav class="account"></nav>
     </div>
-    <h1 class="list-title">🧍 Play solo</h1>
+    <h1 class="list-title">Play solo</h1>
     <p class="muted">Single-player games. Your best scores stay on this device.</p>
     <div id="solo-games" class="game-grid"></div>
     <p class="home-foot">Solo games need a sign-in.</p>

@@ -1,4 +1,4 @@
-// Day or night (both pastel), remembered per game: <html data-theme-key="solo.mines">.
+// Day or night, remembered per game: <html data-theme-key="solo.mines">.
 // A plain script in <head>, not deferred, so the page paints in the right mode.
 // The choice is kept in this browser (localStorage gn.<key>.theme) and, for signed-in
 // players, on their account (/api/prefs), so it follows them to other devices.
@@ -31,7 +31,7 @@
     const changed = night !== root.classList.contains('night');
     root.classList.toggle('night', night);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = night ? '#1c1f2c' : '#f6f1e7';
+    if (meta) meta.content = night ? '#15110e' : '#efe3cb';
     document.querySelectorAll('.theme-btn').forEach(paint);
     if (inApp && window.GameNightApp) window.GameNightApp.postMessage(JSON.stringify({ theme: mode() }));
     if (changed) listeners.forEach((fn) => fn(mode()));

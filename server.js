@@ -32,6 +32,8 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json',
@@ -101,14 +103,14 @@ function serveDownload(name, req, res) {
 // them with a new release. Pages and scripts get the versioned addresses as they are sent.
 const VERSION = (() => {
   const hash = crypto.createHash('sha256');
-  const files = fs.readdirSync(PUBLIC_DIR, { recursive: true }).filter((f) => /\.(js|css|svg|html)$/.test(f)).sort();
+  const files = fs.readdirSync(PUBLIC_DIR, { recursive: true }).filter((f) => /\.(js|css|svg|html|webp|woff2)$/.test(f)).sort();
   for (const f of files) hash.update(f).update(fs.readFileSync(path.join(PUBLIC_DIR, f)));
   return hash.digest('hex').slice(0, 10);
 })();
-const VERSIONED = /^\/v\/([0-9a-f]{10})(\/.+\.(?:js|css|svg))$/;
+const VERSIONED = /^\/v\/([0-9a-f]{10})(\/.+\.(?:js|css|svg|webp|woff2))$/;
 
 function withVersion(ext, data) {
-  if (ext === '.html') return data.toString('utf8').replace(/(\s(?:src|href)=")(\/[^"/][^"]*\.(?:js|css|svg)")/g, `$1/v/${VERSION}$2`);
+  if (ext === '.html') return data.toString('utf8').replace(/(\s(?:src|href)=")(\/[^"/][^"]*\.(?:js|css|svg|webp)")/g, `$1/v/${VERSION}$2`);
   if (ext === '.js') return data.toString('utf8').replace(/^(import .* from ')(\/[^']+\.js')/gm, `$1/v/${VERSION}$2`);
   return data;
 }

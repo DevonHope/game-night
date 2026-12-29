@@ -7,7 +7,7 @@
 // TVs keep the browser they were sold with, often years old. This file and everything it
 // imports stick to syntax from 2018 (no ?. ?? or ||=), and tv.css has plain fallbacks for
 // newer CSS. test/smoke.js checks the syntax.
-import { h, morph, tick, connect, setDeadline, withoutTiming, TEAM_LABEL } from '/common.js';
+import { h, morph, tick, connect, setDeadline, withoutTiming, TEAM_LABEL, backdrop } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
 import { STAGE, progressChips, scoreboard, die, diceReveal, dotsBoard } from '/stage.js';
 import { putAsset, startLive } from '/arcade/live.js';
@@ -71,13 +71,14 @@ function showWaiting(pair, why) {
   lastKey = '';
   setDeadline(0);
   document.body.style.removeProperty('--accent');
+  backdrop('wall');
   GNTheme.use('home');
   const field = h('input', { name: 'code', maxlength: 4, placeholder: 'ABCD', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Room code' });
   draw(h('div', { class: 'tv-screen tv-wait' },
     h('div', { class: 'tv-pair' },
       qr(`${location.origin}/play.html?tv=${pair}`, 'QR code that puts your game on this TV'),
       h('div', { class: 'tv-pair-text' },
-        h('h1', null, '🎲 Game Night'),
+        h('h1', null, 'Game Night'),
         why ? h('p', { class: 'tv-note' }, why) : null,
         h('p', { class: 'tv-lead' }, 'Scan this with a phone that’s in a room, and the game shows up here.'),
         h('p', { class: 'muted' }, 'Or tap 📺 in the room and type this code:'),
@@ -200,6 +201,7 @@ const VIEWS = {
 
 function showRoom(m) {
   document.body.style.setProperty('--accent', m.game.accent);
+  backdrop(m.state === 'playing' ? null : `room-${m.game.id}`);
   GNTheme.use(`room.${m.game.id}`);
   if (castTheme) GNTheme.set(castTheme);
   const s = m.stage;
@@ -238,6 +240,8 @@ function fit() {
     if (main.scrollHeight <= main.clientHeight + 1 && main.scrollWidth <= main.clientWidth + 1) break;
   }
 }
+// The headings change size when their font arrives.
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', fit);
 addEventListener('resize', fit);
 
 // ---------- staying on ----------
