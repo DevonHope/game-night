@@ -440,6 +440,9 @@ button.tile:active { transform: translateY(2px); box-shadow: none; }
 .mode-btn:active { transform: scale(.98); }
 .mode-btn.together { --c: var(--rose); }
 .mode-btn.solo { --c: var(--sky); }
+.get-app { display: grid; justify-items: center; gap: .15rem; margin: 1.6rem auto 0; padding: .7rem 1.4rem; border: 2px solid var(--line); border-radius: 18px; text-align: center; text-decoration: none; color: var(--text); }
+.get-app span { color: var(--muted); font-size: .85rem; }
+.get-app:hover, .get-app:focus-visible { border-color: var(--accent); outline: none; }
 .mode-emoji { font-size: clamp(3rem, 10vw, 4.5rem); line-height: 1; }
 .mode-name { font-size: clamp(1.7rem, 5vw, 2.4rem); font-weight: 900; }
 .mode-sub { color: var(--muted); font-size: 1rem; max-width: 26ch; }

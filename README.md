@@ -170,7 +170,7 @@ computer, run the guest server with `gradle :lan:harness --args="<guest port> <b
 website's smoke-test bots play every room game through the app's server against the bundled
 engine.
 
-Once a build is published, signed-in players see "Get the Android app" in Transit's menu. The
+Once a build is published, signed-in players see "Get the Android app" on the home page. The
 site serves it from `DATA_DIR/downloads/` (`transit-lines.apk` + `info.json`), behind sign-in,
 and nothing about it goes in the image or in git.
 

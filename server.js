@@ -73,7 +73,7 @@ function readLinks() {
   }
 }
 
-// The Transit Lines Android app: android/transit/build.sh --publish puts transit-lines.apk and
+// The Game Night Android app: android/transit/build.sh --publish puts transit-lines.apk and
 // info.json in DATA_DIR/downloads (a volume, so it survives image rebuilds and stays out of git).
 const DOWNLOAD_DIR = path.join(process.env.DATA_DIR || path.join(__dirname, 'data'), 'downloads');
 const DOWNLOADS = { 'transit-lines.apk': 'application/vnd.android.package-archive', 'info.json': TYPES['.json'] };
@@ -87,7 +87,7 @@ function serveDownload(name, req, res) {
       let version = '';
       try { version = JSON.parse(fs.readFileSync(path.join(DOWNLOAD_DIR, 'info.json'), 'utf8')).versionName || ''; } catch { /* no version known */ }
       const safe = String(version).replace(/[^0-9A-Za-z.-]/g, '');
-      headers['Content-Disposition'] = `attachment; filename="TransitLines${safe ? `-${safe}` : ''}.apk"`;
+      headers['Content-Disposition'] = `attachment; filename="GameNight${safe ? `-${safe}` : ''}.apk"`;
     }
     res.writeHead(200, headers);
     if (req.method === 'HEAD') return res.end();
