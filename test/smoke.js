@@ -282,7 +282,7 @@ async function tvs() {
   assert.equal(fakeTv.watching, null);
 
   const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
-  for (const p of ['/tv', '/tv/', `/tv/${code}`]) assert.match(await (await fetch(HTTP + p)).text(), /src="\/tv\.js"/, p);
+  for (const p of ['/tv', '/tv/', `/tv/${code}`]) assert.match(await (await fetch(HTTP + p)).text(), /src="\/v\/\w+\/tv\.js"/, p);
   for (const c of [admin, tv, stranger, guest, wrong]) c.close();
   console.log('✓ TVs: pairing code works once and only for players, no seat, no actions, host can take it off, room limit');
 }
@@ -304,6 +304,34 @@ function tvSyntax() {
   })('/tv.js');
   assert.ok(seen.size >= 5);
   console.log(`✓ TV page syntax: ${seen.size} files run on older TV browsers`);
+}
+
+// Every script and style a page loads, and everything those import, has a versioned address:
+// one plain address would let a caching proxy mix old files into a new release.
+async function versionedFiles() {
+  const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
+  const { soloList } = require('../games/solo');
+  const seen = new Set();
+  const load = async (url) => {
+    if (seen.has(url)) return;
+    seen.add(url);
+    const res = await fetch(HTTP + url, { headers: signedIn() });
+    assert.equal(res.status, 200, url);
+    const page = !/\.\w+$/.test(url) || url.endsWith('.html');
+    if (!page) {
+      assert.match(url, /^\/v\/[0-9a-f]{10}\//, `${url} has no version`);
+      assert.match(res.headers.get('cache-control'), /immutable/);
+    }
+    const text = await res.text();
+    const found = page ? text.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css|svg))"/g) : url.endsWith('.js') ? text.matchAll(/^import .* from '([^']+)'/gm) : [];
+    for (const [, ref] of found) await load(new URL(ref, HTTP + url).pathname);
+  };
+  for (const page of ['/', '/play.html', '/tv', '/tv-cast.html', '/solo/transit/editor/', ...soloList().map((g) => g.url)]) await load(page);
+  const guarded = [...seen].find((u) => /^\/v\/\w+\/solo\/.*game\.js$/.test(u));
+  assert.equal((await fetch(HTTP + guarded)).status, 401, 'solo files still need a sign-in');
+  assert.equal((await fetch(`${HTTP}/v/0123456789/play.js`)).headers.get('cache-control'), 'no-cache', 'an old version is not kept');
+  assert.equal((await fetch(`${HTTP}/v/0123456789/..%2f..%2fserver.js`)).status, 404);
+  console.log(`✓ versioned files: ${seen.size} pages and files, none at a plain address`);
 }
 
 function sprintRules() {
@@ -652,6 +680,7 @@ if (require.main === module) (async () => {
     await guestCannotCreate();
     await themePrefs();
     tvSyntax();
+    await versionedFiles();
     await tvs();
   }
   const GAMES = [

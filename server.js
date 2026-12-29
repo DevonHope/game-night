@@ -1,5 +1,6 @@
 'use strict';
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
@@ -95,7 +96,24 @@ function serveDownload(name, req, res) {
   });
 }
 
-function serveStatic(pathname, res) {
+// Scripts and styles are served at /v/<version>/…, where the version changes whenever any file in
+// public/ does. A proxy or browser that keeps old copies, whatever our headers say, then can't mix
+// them with a new release. Pages and scripts get the versioned addresses as they are sent.
+const VERSION = (() => {
+  const hash = crypto.createHash('sha256');
+  const files = fs.readdirSync(PUBLIC_DIR, { recursive: true }).filter((f) => /\.(js|css|svg|html)$/.test(f)).sort();
+  for (const f of files) hash.update(f).update(fs.readFileSync(path.join(PUBLIC_DIR, f)));
+  return hash.digest('hex').slice(0, 10);
+})();
+const VERSIONED = /^\/v\/([0-9a-f]{10})(\/.+\.(?:js|css|svg))$/;
+
+function withVersion(ext, data) {
+  if (ext === '.html') return data.toString('utf8').replace(/(\s(?:src|href)=")(\/[^"/][^"]*\.(?:js|css|svg)")/g, `$1/v/${VERSION}$2`);
+  if (ext === '.js') return data.toString('utf8').replace(/^(import .* from ')(\/[^']+\.js')/gm, `$1/v/${VERSION}$2`);
+  return data;
+}
+
+function serveStatic(pathname, res, cache) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return respond(res, 400, 'text/plain', 'Bad path'); }
   if (rel.endsWith('/')) rel += 'index.html';
@@ -107,7 +125,8 @@ function serveStatic(pathname, res) {
       return res.end();
     }
     if (err) return respond(res, 404, 'text/plain', 'Not found');
-    respond(res, 200, TYPES[path.extname(file)] || 'application/octet-stream', data, undefined, CAST_CSP[pathname]);
+    const ext = path.extname(file);
+    respond(res, 200, TYPES[ext] || 'application/octet-stream', withVersion(ext, data), cache, CAST_CSP[pathname]);
   });
 }
 
@@ -179,7 +198,8 @@ async function prefsApi(req, res, p) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://local');
-  const p = url.pathname;
+  const versioned = url.pathname.match(VERSIONED);
+  const p = versioned ? versioned[2] : url.pathname;
   if (p.startsWith('/api/prefs')) {
     return prefsApi(req, res, p).catch((err) => { console.error(err); respond(res, 500, 'text/plain', 'Server error'); });
   }
@@ -237,7 +257,7 @@ const server = http.createServer(async (req, res) => {
     // opens /tv/cast (the receiver address registered with Google).
     if (CAST_APP_ID && p === '/tv/cast') return serveStatic('/tv-cast.html', res);
     if (/^\/tv(\/([A-Za-z]{4})?)?$/.test(p)) return serveStatic('/tv.html', res);
-    serveStatic(p, res);
+    serveStatic(p, res, versioned?.[1] === VERSION ? 'max-age=31536000, immutable' : undefined);
   } catch (err) {
     console.error(err);
     respond(res, 500, 'text/plain', 'Server error');

@@ -96,6 +96,7 @@ git ignores.
   - optionally `finalFor(player)`
   
   Hidden information (the Word Heist key) only ever goes into `playerView` for the people allowed to see it.
+- **Releases and caches:** scripts and styles are served at `/v/<version>/…`, and the version changes with any file in `public/`, so a proxy that caches assets (Nginx Proxy Manager's "Cache Assets") can't mix old files into a new release. The version is worked out when the server starts: restart it after editing a file in `public/`.
 - **`public/play.js`**: renders `stage` + `view` for any screen size.
 - **Drawing and physics games** (`games/{duckoff,inkrun,wobble,eyewitness}.js`): the server works out the
   whole motion at once (`lib/physics.js`, with [planck](https://github.com/piqnt/planck.js)) and sends it as a
