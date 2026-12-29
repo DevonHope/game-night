@@ -78,6 +78,20 @@ async function themePrefs() {
   console.log('✓ theme prefs: per game, per account, guests 401, bad keys and other sites refused');
 }
 
+// Other sites on the same domain can leave cookies we can't read: they must not get in the way.
+async function strangeCookies() {
+  const HTTP = BASE.replace(/^ws/, 'http').replace(/\/ws$/, '');
+  const Cookie = `other=100%; ${signedIn().Cookie}; x=%zz`;
+  const me = await fetch(`${HTTP}/api/me`, { headers: { Cookie } });
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).user.name, 'Test Admin', 'still signed in');
+  assert.equal((await fetch(`${HTTP}/api/me`, { headers: { Cookie: 'gn_session=%' } })).status, 200);
+  const c = new Client('cookies');
+  await c.open({ Cookie });
+  c.close();
+  console.log('✓ unreadable cookies are ignored');
+}
+
 async function guestCannotCreate() {
   const c = new Client('guest');
   await c.open();
@@ -678,6 +692,7 @@ if (require.main === module) (async () => {
     arcadeRules();
     await heistRules();
     await guestCannotCreate();
+    await strangeCookies();
     await themePrefs();
     tvSyntax();
     await versionedFiles();
