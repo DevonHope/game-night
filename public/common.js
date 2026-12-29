@@ -73,6 +73,14 @@ export function morph(from, to) {
   for (let i = newKids.length; i < oldKids.length; i++) oldKids[i].remove();
 }
 
+// Pictures of the games (public/shots/), found next to this file so they
+// get the same versioned address.
+const shotUrl = (id) => new URL(`shots/${id}.webp`, import.meta.url).href;
+/** A faded picture of a game to lay behind the text of a cartridge (style.css). */
+export const shot = (id) => [h('img', { class: 'shot', src: shotUrl(id), alt: '', loading: 'lazy' }), h('span', { class: 'shade' })];
+/** The faded picture behind the whole page; null for none. */
+export const backdrop = (id) => document.body.style.setProperty('--shot', id ? `url("${shotUrl(id)}")` : 'none');
+
 // The Android app serves these pages from its own files at this address.
 export const IN_APP = location.hostname === 'appassets.androidplatform.net';
 

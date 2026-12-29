@@ -1,42 +1,46 @@
 /* Shared start menu for solo games: /solo/common/menu.js builds it.
    Each game sets --accent; day and night come from the site's colours (theme.js). */
 .sm {
-  --sm-bg: var(--scrim); --sm-card: linear-gradient(170deg, var(--bg2), color-mix(in srgb, var(--bg2) 70%, var(--bg)));
+  --sm-bg: var(--veil); --sm-card: linear-gradient(170deg, var(--bg2), color-mix(in srgb, var(--bg2) 70%, var(--bg)));
   --sm-text: var(--text); --sm-muted: var(--muted); --sm-line: var(--line);
   --sm-chip: var(--well); --sm-ink: var(--accent-ink);
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; overflow: auto;
   padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
-  background: var(--sm-bg); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  background: var(--sm-bg); -webkit-backdrop-filter: blur(1.5px); backdrop-filter: blur(1.5px);
 }
 .sm[hidden] { display: none; }
 .sm-card {
-  width: min(460px, 100%); margin: auto; display: grid; gap: .9rem; text-align: center; color: var(--sm-text);
-  background: var(--sm-card); border: 1px solid var(--sm-line); border-radius: 24px;
-  padding: 1.2rem 1.3rem 1.4rem; box-shadow: 0 24px 60px var(--shadow);
+  position: relative; width: min(460px, 100%); margin: auto; display: grid; gap: .9rem; text-align: center; color: var(--sm-text);
+  background: var(--sm-card); border: 2px solid var(--sm-line); border-radius: 8px;
+  padding: 1.7rem 1.3rem 1.4rem; box-shadow: 0 6px 0 rgba(30, 18, 10, .4), 0 24px 60px var(--shadow);
+}
+.sm-card::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 12px; border-radius: 6px 6px 0 0;
+  background: linear-gradient(var(--s1), var(--s1) 25%, var(--s2) 25%, var(--s2) 50%, var(--s3) 50%, var(--s3) 75%, var(--s4) 75%);
 }
 .sm-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-height: 2rem; }
 .sm-emoji { font-size: clamp(3rem, 12vw, 4.2rem); line-height: 1; }
-.sm-title { margin: 0; font-size: clamp(2rem, 1.5rem + 3vw, 2.8rem); font-weight: 900; color: var(--sm-text); }
+.sm-title { margin: 0; font-size: clamp(1.2rem, 6vw, 1.7rem); color: var(--sm-text); }
 .sm-tag { margin: -.3rem 0 0; color: var(--sm-muted); }
 .sm-best { font-weight: 800; color: var(--sm-ink); min-height: 1.2em; }
 .sm-group { display: grid; gap: .4rem; text-align: left; }
 .sm-label { font-size: .8rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--sm-muted); }
 .sm-seg { display: flex; flex-wrap: wrap; gap: .4rem; }
 .sm-seg button {
-  flex: 1 1 auto; min-height: 2.75rem; padding: .45rem .9rem; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 800;
+  flex: 1 1 auto; min-height: 2.75rem; padding: .45rem .9rem; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 800;
   color: var(--sm-text); background: var(--sm-chip); border: 2px solid var(--sm-line); touch-action: manipulation;
 }
 .sm-seg button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .sm-seg button:focus-visible, .sm-play:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .sm-play {
-  min-height: 3.4rem; border: 0; border-radius: 999px; cursor: pointer; font: inherit; font-size: 1.3rem; font-weight: 900;
+  min-height: 3.4rem; border: 0; border-radius: 6px; box-shadow: 0 4px 0 color-mix(in srgb, var(--accent) 58%, #3a2010); cursor: pointer; font: inherit; font-size: 1.3rem; font-weight: 900;
   background: var(--accent); color: var(--on-fill); touch-action: manipulation; transition: transform .08s;
 }
-.sm-play:active { transform: scale(.97); }
+.sm-play:active { transform: translateY(4px); box-shadow: none; }
 .sm-row { display: flex; gap: .5rem; }
 .sm-row > * { flex: 1; }
 .sm-ghost {
-  min-height: 2.8rem; border-radius: 999px; cursor: pointer; font: inherit; font-weight: 800;
+  min-height: 2.8rem; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 800;
   background: transparent; color: var(--sm-text); border: 2px solid var(--sm-line);
 }
 .sm-how { text-align: left; border-top: 1px solid var(--sm-line); padding-top: .6rem; }
@@ -48,7 +52,7 @@
 @media (orientation: portrait) and (max-height: 640px) {
   .sm-card { gap: .65rem; padding: .9rem 1.1rem 1.1rem; }
   .sm-emoji { font-size: 2.6rem; }
-  .sm-title { font-size: 2rem; }
+  .sm-title { font-size: 1.2rem; }
   .sm-seg button { min-height: 2.6rem; }
   .sm-play { min-height: 3rem; }
 }
@@ -65,7 +69,7 @@
   .sm-card > .sm-group { flex: 1 1 13rem; }
   .sm-top { min-height: 0; }
   .sm-emoji { font-size: 2.1rem; }
-  .sm-title { font-size: 1.9rem; }
+  .sm-title { font-size: 1.2rem; }
   .sm-tag { margin: 0; }
   .sm-seg button { min-height: 2.5rem; padding-block: .3rem; }
   .sm-play, .sm-ghost { min-height: 2.8rem; }

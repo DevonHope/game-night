@@ -1,4 +1,4 @@
-import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL, IN_APP } from '/common.js';
+import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL, IN_APP, shot, backdrop } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
 import { STAGE, progressChips, scoreboard, die, diceReveal, dotsBoard } from '/stage.js';
 import { putAsset, startLive } from '/arcade/live.js';
@@ -125,6 +125,7 @@ function nameInput() {
 async function showEntry(error) {
   lastKey = '';
   document.body.style.removeProperty('--accent');
+  backdrop('wall');
   // day or night is remembered per game: switch to this room's game as soon as it's known
   GNTheme.use(newGame ? `room.${newGame}` : 'home');
   if (newGame) return showCreate(error);
@@ -139,7 +140,7 @@ async function showEntry(error) {
 
 function shell(...kids) {
   app.replaceChildren(h('div', { class: 'screen entry' },
-    h('div', { class: 'entry-top' }, h('a', { class: 'entry-brand', href: '/' }, '🎲 Game Night'), GNTheme.button()), ...kids));
+    h('div', { class: 'entry-top' }, h('a', { class: 'entry-brand', href: '/' }, 'Game Night'), GNTheme.button()), ...kids));
 }
 
 async function showCreate(error) {
@@ -149,11 +150,12 @@ async function showCreate(error) {
   const g = games.find((x) => x.id === newGame);
   if (!g) return showCodeForm('Unknown game.');
   document.body.style.setProperty('--accent', g.accent);
+  backdrop(`room-${g.id}`);
   const name = nameInput();
   if (!name.value) name.value = me.user.name.split(' ')[0].slice(0, 16);
   shell(
     h('div', { class: 'invite-card' },
-      h('div', { class: 'game-emoji' }, g.emoji),
+      shot(`room-${g.id}`),
       h('h1', null, `Start ${g.name}`),
       h('p', { class: 'muted' }, g.tagline),
       h('p', { class: 'muted small' }, IN_APP
@@ -169,12 +171,13 @@ async function showCreate(error) {
 
 function showInvite(room, error) {
   document.body.style.setProperty('--accent', room.game.accent);
+  backdrop(`room-${room.game.id}`);
   GNTheme.use(`room.${room.game.id}`);
   const name = nameInput();
   const full = room.players >= room.maxPlayers;
   shell(
     h('div', { class: 'invite-card' },
-      h('div', { class: 'game-emoji' }, room.game.emoji),
+      shot(`room-${room.game.id}`),
       h('p', { class: 'muted' }, `${room.host} invited you to play`),
       h('h1', null, room.game.name),
       h('p', { class: 'muted' }, room.game.tagline),
@@ -770,6 +773,7 @@ function render(m) {
   lastMsg = m;
   if (m.view.type !== 'sprint') bindKeys(null);
   document.body.style.setProperty('--accent', m.game.accent);
+  backdrop(m.state === 'playing' ? null : `room-${m.game.id}`); // nothing behind a game being played
   GNTheme.use(`room.${m.game.id}`);
   const v = m.view;
   const showScores = m.state === 'playing' && m.scores.some((s) => s.score > 0);

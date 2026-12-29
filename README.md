@@ -113,7 +113,9 @@ git ignores.
     2. Add a **Custom Receiver** with the address `<PUBLIC_URL>/tv/cast`.
     3. Put its application ID in `.env` as `CAST_APP_ID` and recreate the container.
     4. Until the receiver is published it only works on Chromecasts whose serial number you register there.
-- **Day and night:** every page is pastel, by day (cream) or by night (deep slate), with a 🌙/☀️ switch on the home page, each game's top bar, the solo start menu and the room screen.
+- **Look:** an old games console: warm plastic, stripes, pixel headings, and games as black cartridges over a faded picture of the game.
+  - The pictures are real screenshots, 640 by 480, in `public/shots/`: `room-<id>.webp`, `solo-<id>.webp`, and `wall.webp` behind the home page. A new game needs one, named after its id.
+- **Day and night:** every page is warm cream by day or near-black by night, with a 🌙/☀️ switch on the home page, each game's top bar, the solo start menu and the room screen.
   - The colours are variables in `public/style.css`: `:root` holds day, `html.night` holds night. Pages use the variables, never fixed colours. `--accent` is each game's pastel, and `--accent-ink` is the same hue dark or light enough for text.
   - `public/theme.js` (a plain script at the top of every page's `<head>`, so there's no flash) remembers the choice **per game**. `<html data-theme-key>` names the game: `home`, `solo.<id>` or `room.<id>`; the room page switches key once it knows the game.
   - Every browser keeps the choice in localStorage (`gn.<key>.theme`). For signed-in players it is also saved to their account through `GET /api/prefs` and `PUT /api/prefs/theme` (same-origin JSON, real game ids only), so it follows them to other devices. The server keeps it in `data/prefs.json`, keyed by the sign-in subject. Guests in a room have no account, so their choice stays in their browser.
@@ -190,6 +192,8 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability privately.
 ## License
 
 Code: [MIT](LICENSE).
+
+The pixel font is [Press Start 2P](public/fonts/OFL.txt), under the SIL Open Font License.
 
 Map data: the city maps in `public/solo/transit/maps/cities/` are derived from
 [OpenStreetMap](https://www.openstreetmap.org/copyright) data, © OpenStreetMap

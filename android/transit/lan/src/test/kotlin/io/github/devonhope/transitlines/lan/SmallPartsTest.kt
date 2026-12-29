@@ -53,6 +53,8 @@ class SmallPartsTest {
         assertTrue(Files.forGuests("play.js"))
         assertTrue(Files.forGuests("stage.js"))
         assertTrue(Files.forGuests("arcade/live.js"))
+        assertTrue(Files.forGuests("shots/room-duckoff.webp"))
+        assertTrue(Files.forGuests("fonts/press-start-2p.woff2"))
         assertTrue(Files.forGuests("quartets/ui.js"))
         assertFalse(Files.forGuests("quartets/x/ui.js"))
         assertFalse(Files.forGuests("solo/transit/index.html"))

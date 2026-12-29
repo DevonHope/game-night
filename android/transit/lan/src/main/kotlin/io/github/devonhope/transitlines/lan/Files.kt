@@ -11,6 +11,8 @@ object Files {
         "json" to "application/json; charset=utf-8",
         "svg" to "image/svg+xml",
         "png" to "image/png",
+        "webp" to "image/webp",
+        "woff2" to "font/woff2",
     )
 
     /** Content-Type by file extension, or null for a kind of file the app never serves. */
@@ -30,7 +32,7 @@ object Files {
 
     // What a guest's browser needs to join a room and play: the room page and what it loads.
     private val GUEST_FILES = setOf("play.html", "play.js", "common.js", "board.js", "stage.js", "style.css", "theme.js", "favicon.svg")
-    private val GUEST_DIRS = listOf("wordsprint/", "quartets/", "arcade/")
+    private val GUEST_DIRS = listOf("wordsprint/", "quartets/", "arcade/", "shots/", "fonts/")
 
     /** Whether a guest on the local network may fetch this (already cleaned) file. */
     fun forGuests(path: String): Boolean =
