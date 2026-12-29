@@ -30,7 +30,7 @@ object Files {
 
     // What a guest's browser needs to join a room and play: the room page and what it loads.
     private val GUEST_FILES = setOf("play.html", "play.js", "common.js", "board.js", "stage.js", "style.css", "theme.js", "favicon.svg")
-    private val GUEST_DIRS = listOf("wordsprint/", "quartets/")
+    private val GUEST_DIRS = listOf("wordsprint/", "quartets/", "arcade/")
 
     /** Whether a guest on the local network may fetch this (already cleaned) file. */
     fun forGuests(path: String): Boolean =

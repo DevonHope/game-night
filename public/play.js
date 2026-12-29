@@ -1,6 +1,8 @@
 import { h, morph, tick, connect, setDeadline, toast, withoutTiming, TEAM_LABEL, IN_APP } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
 import { STAGE, progressChips, scoreboard, die, diceReveal, dotsBoard } from '/stage.js';
+import { putAsset, startLive } from '/arcade/live.js';
+import { arcadeViews } from '/arcade/controls.js';
 import { board as wsBoard, keyboard as wsKeyboard, racerCard, bindKeys, typeKey } from '/wordsprint/ui.js';
 import { grid as qtGrid, foundRow, mistakes as qtMistakes, racerCard as qtRacer, toggle as qtToggle, keepOrder, shuffled } from '/quartets/ui.js';
 
@@ -66,6 +68,8 @@ const conn = connect({
       const auto = pending?.auto;
       pending = null;
       if (auto) { session = null; localStorage.removeItem(SESSION); showEntry(); } else showEntry(m.msg);
+    } else if (m.t === 'asset') {
+      putAsset(m);
     } else if (m.t === 'state') {
       setDeadline(m.deadlineIn, m.deadlineTotal);
       const key = withoutTiming(m);
@@ -287,6 +291,8 @@ function textForm(v) {
 }
 
 const VIEWS = {
+  ...arcadeViews({ input, rerender }),
+
   lobby(v, m) {
     const s = m.stage;
     const ctl = m.me.controls;
@@ -686,7 +692,7 @@ function clueForm(v) {
     h('button', { class: 'btn primary', type: 'submit' }, 'Give clue'));
 }
 
-const SKIP_LABEL = { prompt: 'Skip ▸', options: 'Skip ▸', reveal: 'Next ▸', words: 'Build board now ▸', sprint: 'End round ▸', quartets: 'End round ▸' };
+const SKIP_LABEL = { prompt: 'Skip ▸', options: 'Skip ▸', reveal: 'Next ▸', words: 'Build board now ▸', sprint: 'End round ▸', quartets: 'End round ▸', duck: 'Skip ▸', ink: 'Skip ▸', tower: 'Skip ▸', eye: 'Skip ▸' };
 
 function adminBar(m) {
   if (!m.me.controls || m.state !== 'playing') return null;
@@ -788,6 +794,7 @@ function render(m) {
   if (current?.classList.contains('screen') && !current.classList.contains('entry')) morph(current, next);
   else app.replaceChildren(next);
   tick();
+  startLive(app);
   afterRender(v);
 }
 

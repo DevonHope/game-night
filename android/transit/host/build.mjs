@@ -58,6 +58,7 @@ const result = await build({
   format: 'esm',
   platform: 'browser',
   target: 'chrome89',
+  nodePaths: [path.join(here, 'node_modules')], // the website's own packages the games use (planck)
   outfile: path.join(www, 'host/engine.js'),
   plugins: [nodeShims],
   legalComments: 'none',

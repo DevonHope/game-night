@@ -177,8 +177,8 @@ body.play { min-height: 100dvh; }
 .topbar .brand { font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .topbar .room { font-weight: 900; letter-spacing: .15em; color: var(--muted); font-size: .85em; }
 .topbar .timer { margin-left: auto; font-size: .85em; width: 2.7em; height: 2.7em; }
-.topbar .me { margin-left: auto; font-weight: 900; border-bottom: 3px solid var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; flex: none; }
-.topbar .room { flex: none; }
+.topbar .me { margin-left: auto; font-weight: 900; border-bottom: 3px solid var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; flex: 0 1 auto; min-width: 2.5em; }
+.topbar .room, .topbar .timer, .topbar .tv-btn, .topbar .theme-btn { flex: none; }
 .topbar .timer:not([hidden]) + .me { margin-left: 0; }
 .topbar .me b { color: var(--accent-ink); }
 .content { flex: 1; display: flex; flex-direction: column; gap: .5rem; padding: 1rem 0 calc(1.5rem + env(safe-area-inset-bottom)); min-width: 0; }

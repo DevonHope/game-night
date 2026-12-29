@@ -10,6 +10,8 @@
 import { h, morph, tick, connect, setDeadline, withoutTiming, TEAM_LABEL } from '/common.js';
 import { renderBoard, scorePills, teamColumns } from '/board.js';
 import { STAGE, progressChips, scoreboard, die, diceReveal, dotsBoard } from '/stage.js';
+import { putAsset, startLive } from '/arcade/live.js';
+import { TV_SCENES } from '/arcade/scenes.js';
 import { racerCard as wsRacer } from '/wordsprint/ui.js';
 import { racerCard as qtRacer, foundRow } from '/quartets/ui.js';
 
@@ -34,6 +36,8 @@ const conn = connect({
       setDeadline(m.deadlineIn, m.deadlineTotal);
       const key = withoutTiming(m);
       if (key !== lastKey) { lastKey = key; showRoom(m); }
+    } else if (m.t === 'asset') {
+      putAsset(m);
     } else if (m.t === 'tvGone') {
       note = m.msg;
       setRoom(null);
@@ -199,7 +203,7 @@ function showRoom(m) {
   GNTheme.use(`room.${m.game.id}`);
   if (castTheme) GNTheme.set(castTheme);
   const s = m.stage;
-  const view = m.state === 'lobby' ? lobby(m) : m.state === 'final' ? final(m) : (VIEWS[s.type] || STAGE[s.type])(s);
+  const view = m.state === 'lobby' ? lobby(m) : m.state === 'final' ? final(m) : (VIEWS[s.type] || TV_SCENES[s.type] || STAGE[s.type])(s);
   // dots shows its own tally, and Word Heist and Liar's Dice have no points until the end
   const points = m.state === 'playing' && s.type !== 'dots' && m.scores.some((x) => x.score > 0);
   draw(h('div', { class: `tv-screen is-${m.state}` },
@@ -208,7 +212,7 @@ function showRoom(m) {
       h('span', { class: 'tv-room' }, `${location.host} · `, h('b', null, m.code)),
       h('div', { class: 'timer', hidden: true }),
       onCast ? null : GNTheme.button()),
-    h('main', { class: `tv-main s-${s.type}`, 'data-key': `${m.game.id}|${m.state}|${s.type}|${s.kicker || ''}` }, view),
+    h('main', { class: `tv-main s-${s.type}`, 'data-key': `${m.game.id}|${m.state}|${s.type}|${TV_SCENES[s.type] ? s.key : s.kicker || ''}` }, view),
     points ? h('footer', { class: 'tv-scores' }, m.scores.map((x) => h('span', { class: 'chip', style: { '--c': x.color } }, `${x.name} `, h('b', null, x.score)))) : null));
 }
 
@@ -221,6 +225,7 @@ function draw(next) {
   }
   tick();
   fit();
+  startLive(app);
 }
 
 // Nobody can scroll a TV: when there's more than fits, everything gets smaller until it does.

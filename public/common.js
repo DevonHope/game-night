@@ -50,6 +50,7 @@ export function morph(from, to) {
     from.replaceWith(to);
     return;
   }
+  if (from._update) { from._update(to); return; } // a running canvas looks after itself (arcade/live.js)
   if (from.nodeType !== 1) {
     if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
     return;
